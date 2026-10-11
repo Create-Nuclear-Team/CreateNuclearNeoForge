@@ -91,3 +91,11 @@
 /cn telemetry stop
 /cn telemetry start
 /cn telemetry stop
+/setblock -871 63 598 createnuclear:radiation_gas
+/setblock 8 -60 9 createnuclear:radiation_gas
+/data get block 8 -60 9
+/data get storage 8 -60 9
+/setblock -3 -60 7 createnuclear:radiation_source
+/create rainbowDebug true
+/tick freeze
+/tick unfreeze
