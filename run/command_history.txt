@@ -1,16 +1,3 @@
-/tp 121.53 37.00 413.49
-/tp 2048133 131 20481032
-/tp 121.53 37.00 413.49
-/weather clear
-/time set day
-/tp 2048133 131 20481032
-/tp 121.53 37.00 413.49
-/effect give Dev minecraft:night_vision infinite 255 false
-/weather clear
-/time set day
-/kill @e[type=!minecraft:player]d
-/kill @e[type=!minecraft:player]
-/tp 127 -53 419
 /data get block
 /data get block 20481028 129 20481029
 /data get block 111 -55 448
@@ -91,3 +78,16 @@
 /cn telemetry stop
 /cn telemetry start
 /cn telemetry stop
+/locate structure minecraft:stronghold
+/tp @s 1824 ~ 832
+/gamemode spectator
+/gamemode creative
+/kill
+/tp @s 1824 ~ 832
+/gamemode spectator
+/gamemode creative
+/kill @e[name=ender_dragon]
+/time set 20000
+/time set 25000
+/time set 23000
+/time set 18000

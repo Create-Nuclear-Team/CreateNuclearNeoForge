@@ -16,6 +16,8 @@ import net.nuclearteam.createnuclear.content.contraptions.irradiated.chicken.Irr
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cow.IrradiatedCow;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cow.IrradiatedCowModel;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cow.IrradiatedCowRenderer;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.endcrystal.IrradiatedEndCrystal;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.endcrystal.IrradiatedEndCrystalRenderer;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.wolf.IrradiatedWolf;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.wolf.IrradiatedWolfModel;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.wolf.IrradiatedWolfRenderer;
@@ -69,6 +71,13 @@ public class CNEntityType {
         .lang("Irradiated Cow")
         .renderer(() -> IrradiatedCowRenderer::new)
         .attributes(IrradiatedCow::createAttributes)
+        .register();
+
+    public static final EntityEntry<IrradiatedEndCrystal> IRRADIATED_END_CRYSTAL = CreateNuclear.REGISTRATE
+        .<IrradiatedEndCrystal>entity("irradiated_end_crystal", IrradiatedEndCrystal::new, MobCategory.MISC)
+        .properties(p -> p.sized(2.0f, 2.0f).fireImmune().clientTrackingRange(16).updateInterval(Integer.MAX_VALUE))
+        .lang("Irradiated End Crystal")
+        .renderer(() -> IrradiatedEndCrystalRenderer::new)
         .register();
 
    public static void registerModelLayer(EntityRenderersEvent.RegisterLayerDefinitions event) {

@@ -1,0 +1,58 @@
+{
+	"format_version": "1.12.0",
+	"minecraft:geometry": [
+		{
+			"description": {
+				"identifier": "geometry.irradiated_end_crystal",
+				"texture_width": 128,
+				"texture_height": 128,
+				"visible_bounds_width": 3,
+				"visible_bounds_height": 4.5,
+				"visible_bounds_offset": [0, 1.75, 0]
+			},
+			"bones": [
+				{
+					"name": "floating",
+					"pivot": [0, 16, 0]
+				},
+				{
+					"name": "orbit",
+					"parent": "floating",
+					"pivot": [0, 16, 0],
+					"cubes": [
+						{"origin": [-15, 14, -1], "size": [2, 4, 2], "uv": [62, 64]},
+						{"origin": [6, 14, 11], "size": [2, 4, 2], "uv": [70, 64]},
+						{"origin": [6, 14, -13], "size": [2, 4, 2], "uv": [78, 64]}
+					]
+				},
+				{
+					"name": "outerglass",
+					"parent": "floating",
+					"pivot": [0, 16, 0],
+					"rotation": [-39.23, 14.48, 39.23],
+					"cubes": [
+						{"origin": [-8, 8, -8], "size": [16, 16, 16], "uv": [0, 0]}
+					]
+				},
+				{
+					"name": "innerglass",
+					"parent": "outerglass",
+					"pivot": [0, 16, 0],
+					"rotation": [-61.09, -13.03, 38.94],
+					"cubes": [
+						{"origin": [-8, 8, -8], "size": [16, 16, 16], "inflate": -1, "uv": [0, 0]}
+					]
+				},
+				{
+					"name": "crystal",
+					"parent": "innerglass",
+					"pivot": [0, 16, 0],
+					"rotation": [-88.42, -38.26, 51.25],
+					"cubes": [
+						{"origin": [-8, 8, -8], "size": [16, 16, 16], "inflate": -1.875, "uv": [64, 0]}
+					]
+				}
+			]
+		}
+	]
+}

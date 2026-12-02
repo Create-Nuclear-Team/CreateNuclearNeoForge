@@ -161,6 +161,11 @@ repositories {
         }
     }
     maven {
+        name = "GeckoLib"
+        url = "https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/" // GeckoLib
+        content { includeGroup "software.bernie.geckolib" }
+    }
+    maven {
         name = "DevOS"
         url = "https://mvn.devos.one/snapshots" // Registrate
         content { includeGroup "com.tterrag.registrate" }
@@ -196,6 +201,9 @@ repositories {
     maven {
         name "Krystals Maven"
         url "https://krystalsmaven.oreostack.uk/releases" // TFMG
+        // Restricted to TFMG: otherwise Gradle also queries it for every other dependency,
+        // and an outage of this repository breaks the whole resolution (e.g. KubeJS).
+        content { includeGroup "com.drmangotea" }
     }
     maven {
         name = "Latvian Maven"
@@ -230,6 +238,7 @@ dependencies {
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
     runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
+    implementation("software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}")
 
     compileOnly("maven.modrinth:create-dragons-plus:${create_dragons_plus_version}")
     if (project.enable_create_dragons_plus.toBoolean()) {
@@ -247,9 +256,9 @@ dependencies {
         runtimeOnly("maven.modrinth:architectury-api:1IiqEQGl")
     }
 
-    compileOnly("maven.modrinth:punchy-fpa:luK5HVTT")
+    compileOnly("maven.modrinth:punchy-fpa:pk9eILcr")
     if (project.enable_punchy.toBoolean()) {
-        runtimeOnly("maven.modrinth:punchy-fpa:luK5HVTT")
+        runtimeOnly("maven.modrinth:punchy-fpa:pk9eILcr")
     }
 
     compileOnly("com.drmangotea:tfmg:${minecraft_version}-${tfmg_version}"){ transitive = false }
