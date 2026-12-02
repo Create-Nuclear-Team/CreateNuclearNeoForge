@@ -201,6 +201,9 @@ repositories {
     maven {
         name "Krystals Maven"
         url "https://krystalsmaven.oreostack.uk/releases" // TFMG
+        // Restricted to TFMG: otherwise Gradle also queries it for every other dependency,
+        // and an outage of this repository breaks the whole resolution (e.g. KubeJS).
+        content { includeGroup "com.drmangotea" }
     }
 }
 
@@ -240,9 +243,9 @@ dependencies {
         runtimeOnly("maven.modrinth:architectury-api:1IiqEQGl")
     }
 
-    compileOnly("maven.modrinth:punchy-fpa:luK5HVTT")
+    compileOnly("maven.modrinth:punchy-fpa:pk9eILcr")
     if (project.enable_punchy.toBoolean()) {
-        runtimeOnly("maven.modrinth:punchy-fpa:luK5HVTT")
+        runtimeOnly("maven.modrinth:punchy-fpa:pk9eILcr")
     }
 
     compileOnly("com.drmangotea:tfmg:${minecraft_version}-${tfmg_version}"){ transitive = false }

@@ -12,7 +12,6 @@ import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cat.IrradiatedCatModel;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cat.IrradiatedCatRenderer;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.chicken.IrradiatedChicken;
-import net.nuclearteam.createnuclear.content.contraptions.irradiated.chicken.IrradiatedChickenModel;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.chicken.IrradiatedChickenRenderer;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cow.IrradiatedCow;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cow.IrradiatedCowModel;
@@ -97,7 +96,6 @@ public class CNEntityType {
 
    public static void registerModelLayer(EntityRenderersEvent.RegisterLayerDefinitions event) {
         event.registerLayerDefinition(CNModelLayers.IRRADIATED_CAT, IrradiatedCatModel::createBodyLayer);
-        event.registerLayerDefinition(CNModelLayers.IRRADIATED_CHICKEN, IrradiatedChickenModel::createBodyLayer);
         event.registerLayerDefinition(CNModelLayers.IRRADIATED_WOLF, IrradiatedWolfModel::createBodyLayer);
         event.registerLayerDefinition(CNModelLayers.IRRADIATED_COW, IrradiatedCowModel::createBodyLayer);
 

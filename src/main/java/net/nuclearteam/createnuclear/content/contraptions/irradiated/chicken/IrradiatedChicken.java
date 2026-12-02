@@ -2,6 +2,7 @@ package net.nuclearteam.createnuclear.content.contraptions.irradiated.chicken;
 
 import net.minecraft.MethodsReturnNonnullByDefault;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -10,6 +11,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
@@ -30,13 +32,27 @@ import net.nuclearteam.createnuclear.CNEntityType;
 import net.nuclearteam.createnuclear.CNTags;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.AnimalUtil;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.IrradiatedAnimal;
+import org.joml.Vector3f;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 
 @MethodsReturnNonnullByDefault
 @ParametersAreNonnullByDefault
-public class IrradiatedChicken extends Animal implements IrradiatedAnimal {
+public class IrradiatedChicken extends Animal implements IrradiatedAnimal, GeoEntity {
+    private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.irradiated_chicken.idle");
+    private static final RawAnimation WALK = RawAnimation.begin().thenLoop("animation.irradiated_chicken.walk");
+    private static final RawAnimation DEATH = RawAnimation.begin().thenPlayAndHold("animation.irradiated_chicken.death");
+    /** The death animation lasts 1.875 s: the corpse stays until it is over. */
+    private static final int DEATH_DURATION_TICKS = 38;
+    private static final DustParticleOptions NUCLEAR_DUST = new DustParticleOptions(new Vector3f(0.0F, 254.0F / 255.0F, 4.0F / 255.0F), 1.0F);
+    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private static final EntityDimensions BABY_DIMENSIONS;
     private static final EntityDataAccessor<Boolean> DATA_CONVERTING_ID = SynchedEntityData.defineId(IrradiatedChicken.class, EntityDataSerializers.BOOLEAN);
     public float flap;
@@ -220,6 +236,53 @@ public class IrradiatedChicken extends Animal implements IrradiatedAnimal {
     @Override
     public int getConversionTime() {
         return this.conversionTime;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // GeckoLib (the chicken never attacks, so the "attack" animation is not used)
+    // ---------------------------------------------------------------------------------------------
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "movement", 5, state -> {
+            if (this.isDeadOrDying())
+                return state.setAndContinue(DEATH);
+            return state.setAndContinue(state.isMoving() ? WALK : IDLE);
+        }).setCustomInstructionKeyframeHandler(event -> {
+            if (event.getKeyframeData().getInstructions().contains("burst"))
+                spawnRadiationBurst();
+        }));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return this.cache;
+    }
+
+    /** Vanilla removes the corpse after 20 ticks: wait for the end of the death animation instead. */
+    @Override
+    protected void tickDeath() {
+        ++this.deathTime;
+        if (this.deathTime >= DEATH_DURATION_TICKS && !this.level().isClientSide() && !this.isRemoved()) {
+            this.level().broadcastEntityEvent(this, (byte) 60);
+            this.remove(Entity.RemovalReason.KILLED);
+        }
+    }
+
+    /** Client side, fired by the "burst" keyframe at 1.2083 s of the death animation. */
+    private void spawnRadiationBurst() {
+        Level level = this.level();
+        double cx = this.getX();
+        double cy = this.getY() + this.getBbHeight() * 0.5D;
+        double cz = this.getZ();
+        for (int i = 0; i < 25; i++) {
+            double vx = (this.random.nextDouble() - 0.5D) * 0.3D;
+            double vy = this.random.nextDouble() * 0.3D;
+            double vz = (this.random.nextDouble() - 0.5D) * 0.3D;
+            level.addParticle(NUCLEAR_DUST, cx, cy, cz, vx, vy, vz);
+        }
+        // Placeholder sound until a dedicated burst sound exists
+        level.playLocalSound(cx, cy, cz, SoundEvents.SLIME_BLOCK_BREAK, SoundSource.NEUTRAL, 0.8F, 1.2F, false);
     }
 
     static {

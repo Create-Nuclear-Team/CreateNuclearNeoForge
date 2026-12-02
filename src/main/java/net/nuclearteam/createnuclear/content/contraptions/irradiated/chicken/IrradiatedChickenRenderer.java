@@ -1,33 +1,52 @@
 package net.nuclearteam.createnuclear.content.contraptions.irradiated.chicken;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.MethodsReturnNonnullByDefault;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 import net.nuclearteam.createnuclear.CreateNuclear;
-import net.nuclearteam.createnuclear.content.contraptions.irradiated.CNModelLayers;
+import software.bernie.geckolib.cache.object.BakedGeoModel;
+import software.bernie.geckolib.model.DefaultedEntityGeoModel;
+import software.bernie.geckolib.renderer.GeoEntityRenderer;
+import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
+import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 
+/**
+ * GeckoLib renderer of the irradiated chicken (stage 3 model). Resources follow the
+ * DefaultedEntityGeoModel conventions (geo/entity, animations/entity, textures/entity) and the
+ * "_glowmask" texture is drawn at full brightness by AutoGlowingGeoLayer.
+ */
+@OnlyIn(Dist.CLIENT)
 @MethodsReturnNonnullByDefault
 @ParametersAreNonnullByDefault
-public class IrradiatedChickenRenderer extends MobRenderer<IrradiatedChicken, IrradiatedChickenModel<IrradiatedChicken>> {
-    private static final ResourceLocation IRRADIATED_CHICKEN_LOCATION = CreateNuclear.asResource("textures/entity/irradiated_chicken.png");
+public class IrradiatedChickenRenderer extends GeoEntityRenderer<IrradiatedChicken> {
+    private static final float BABY_SCALE = 0.5F;
 
     public IrradiatedChickenRenderer(EntityRendererProvider.Context context) {
-        super(context, new IrradiatedChickenModel<>(context.bakeLayer(CNModelLayers.IRRADIATED_CHICKEN)), 0.3F);
+        // true: the "head" bone follows where the chicken looks
+        super(context, new DefaultedEntityGeoModel<>(CreateNuclear.asResource("irradiated_chicken_stage3"), true));
+        addRenderLayer(new AutoGlowingGeoLayer<>(this));
+        this.shadowRadius = 0.3F;
     }
 
+    /** GeckoLib does not shrink babies by itself (vanilla AgeableListModel did). */
     @Override
-    public ResourceLocation getTextureLocation(IrradiatedChicken entity) {
-        return IRRADIATED_CHICKEN_LOCATION;
+    public void preRender(PoseStack poseStack, IrradiatedChicken animatable, BakedGeoModel model,
+                          @Nullable MultiBufferSource bufferSource, @Nullable VertexConsumer buffer, boolean isReRender,
+                          float partialTick, int packedLight, int packedOverlay, int colour) {
+        super.preRender(poseStack, animatable, model, bufferSource, buffer, isReRender, partialTick, packedLight, packedOverlay, colour);
+        if (!isReRender && animatable.isBaby())
+            poseStack.scale(BABY_SCALE, BABY_SCALE, BABY_SCALE);
     }
 
+    /** The death animation lays the chicken down itself: no vanilla side rotation. */
     @Override
-    protected float getBob(IrradiatedChicken livingBase, float partialTicks) {
-        float f = Mth.lerp(partialTicks, livingBase.oFlap, livingBase.flap);
-        float g = Mth.lerp(partialTicks, livingBase.oFlapSpeed, livingBase.flapSpeed);
-        return (Mth.sin(f) + 1.0F) * g;
+    protected float getDeathMaxRotation(IrradiatedChicken animatable) {
+        return 0.0F;
     }
 }

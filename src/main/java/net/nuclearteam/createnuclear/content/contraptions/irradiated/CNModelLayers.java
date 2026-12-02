@@ -9,7 +9,6 @@ import java.util.Set;
 public class CNModelLayers {
     private static final Set<ModelLayerLocation> ALL_MODELS = Sets.newHashSet();
 
-    public static final ModelLayerLocation IRRADIATED_CHICKEN = register("irradiated_chicken");
     public static final ModelLayerLocation IRRADIATED_WOLF = register("irradiated_wolf");
     public static final ModelLayerLocation IRRADIATED_CAT = register("irradiated_cat");
     public static final ModelLayerLocation IRRADIATED_COW = register("irradiated_cow");
