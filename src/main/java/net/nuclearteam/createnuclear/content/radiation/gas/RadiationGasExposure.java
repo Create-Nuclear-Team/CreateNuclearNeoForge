@@ -5,38 +5,37 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * Exposition d'une entité au gaz radioactif : concentration -> exposition 0..100 % -> dose.
+ * Exposure of an entity to the radioactive gas: concentration -> exposure 0..100% -> dose.
  * <p>
- * La concentration est lue dans la carte de {@link RadiationGasManager} (aucun bloc de gaz posé),
- * au plus fort entre les pieds et les yeux de l'entité.
+ * The concentration is read from the map of {@link RadiationGasManager} (no gas block placed),
+ * taking the highest value between the entity's feet and eyes.
  * <p>
- * Côté serveur uniquement : le gestionnaire n'existe pas côté client. Le Geiger (tâche 7) passera
- * par la valeur synchronisée avec le joueur, pas par cette classe.
+ * Server side only: the manager does not exist on the client. The Geiger counter (task 7) will use
+ * the value synced with the player, not this class.
  * <p>
- * Pas encore branché sur l'effet Irradié : l'ajout de la dose dans {@code RadiationCapability}
- * (calcul de {@code totalRaw}) est la tâche 2.
+ * Not yet wired to the Irradiated effect: adding the dose to {@code RadiationCapability}
+ * (computation of {@code totalRaw}) is task 2.
  */
 public final class RadiationGasExposure {
     /**
-     * Concentration à partir de laquelle l'exposition vaut 100 %.
-     * Indépendante du plafond d'affichage ({@link RadiationGasBlock#MAX_CONCENTRATION}) :
-     * valeur d'équilibrage, à régler à la tâche 3.
+     * Concentration from which the exposure is 100%.
+     * Independent from the display cap ({@link RadiationGasBlock#MAX_CONCENTRATION}):
+     * a balancing value, to be tuned in task 3.
      */
     private static final double SATURATION = 15.0;
-    /** Forme de la courbe : plus c'est grand, plus la montée est brutale près de la source. */
-    private static final double CURVE = 4.0;
+
     /**
-     * Dose à 100 % d'exposition.
-     * À revoir (tâche 2) : supérieure à radiation_level_3 (50), alors que la config décrit ce seuil
-     * comme Radiation III et non IV ; le maximum de la config (50) devra aussi être relevé.
+     * Dose at 100% exposure.
+     * To review (task 2): higher than radiation_level_3 (50), while the config describes that threshold
+     * as Radiation III, not IV; the config maximum (50) will also have to be raised.
      */
     private static final double MAX_DOSE = 60.0;
 
     private RadiationGasExposure() {}
 
     /**
-     * Exposition de l'entité au gaz. On prend le plus fort entre les pieds et les yeux :
-     * une entité dont seule la tête est dans le gaz est exposée.
+     * Exposure of the entity to the gas. Takes the highest value between feet and eyes:
+     * an entity with only its head in the gas is exposed.
      *
      * @return 0..100
      */
@@ -47,7 +46,7 @@ public final class RadiationGasExposure {
     }
 
     /**
-     * Dose de gaz reçue par l'entité.
+     * Gas dose received by the entity.
      *
      * @return 0..{@link #MAX_DOSE}
      */
@@ -56,24 +55,26 @@ public final class RadiationGasExposure {
     }
 
     /**
-     * Concentration -> exposition, courbe exponentielle {@code (e^(CURVE·x) - 1) / (e^CURVE - 1)} :
-     * vaut 0 pour x = 0, 1 pour x = 1, et la fin de la courbe (proche de la source) grimpe très vite.
-     * Au-delà de {@link #SATURATION}, l'exposition reste à 100 % (utile en mode sum, sans plafond).
+     * Concentration -> exposure, exponential curve {@code (e^(curve·x) - 1) / (e^curve - 1)}
+     * ({@link GasTuning#curve}): 0 for x = 0, 1 for x = 1, and the end of the curve (close to
+     * the source) rises very fast. Above {@link #SATURATION}, the exposure stays at 100%
+     * (useful in sum mode, which has no cap).
      * <p>
-     * Calcul pur (ni monde ni entité) : utilisé aussi par la commande de debug.
-     * Exemples : 13,3 -> ~63 % ; 7,9 -> ~13,5 % ; 3,5 -> ~2,9 % ; 15 et plus -> 100 %.
+     * Pure computation (no level, no entity): also used by the debug command.
+     * Examples with {@link GasTuning#DEFAULT}: 13.3 -> ~63%; 7.9 -> ~13.5%; 3.5 -> ~2.9%; 15 and above -> 100%.
      *
-     * @param concentration concentration décimale, sans plafond
+     * @param concentration decimal concentration, no cap
      * @return 0..100
      */
     public static double exposurePercent(double concentration) {
         if (concentration <= 0) return 0;
-        double x = Math.min(concentration / SATURATION, 1.0); // 0..1, plafonné à la saturation
-        return 100.0 * (Math.exp(CURVE * x) - 1) / (Math.exp(CURVE) - 1);
+        double curve = GasTuning.ACTIVE.curve;
+        double x = Math.min(concentration / SATURATION, 1.0); // 0..1, capped at saturation
+        return 100.0 * (Math.exp(curve * x) - 1) / (Math.exp(curve) - 1);
     }
 
     /**
-     * Exposition -> dose, proportionnelle.
+     * Exposure -> dose, proportional.
      *
      * @param exposurePercent 0..100
      * @return 0..{@link #MAX_DOSE}

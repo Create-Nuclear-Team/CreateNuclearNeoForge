@@ -42,16 +42,25 @@ Le prototype du commit `94c21e5` (`feat(radiation): add WIP radiation gas spread
 
 ### 1. Calcul de la dose reçue selon la distance à la source
 
-- [ ] **Sortir la concentration des blocs** : le gestionnaire garde la carte `position → concentration` (par chunk ou par section) ; c'est elle qui fait foi. Le gestionnaire ne pose plus aucun bloc de gaz dans le monde.
-- [ ] `SavedData` par dimension avec la liste des sources ; nuages recalculés au chargement du monde.
-- [ ] `RadiationGasExposure` lit cette carte, et non plus l'état du bloc sous l'entité.
-- [ ] Vérifier la courbe de décroissance : aujourd'hui `RadiationCloud` divise par `1 + FALLOFF × distance`, puis `RadiationGasExposure` applique une courbe exponentielle (`CURVE = 4`).
-- [ ] Remplacer le budget de volume fixe (`VOLUME_PER_STRENGTH`, `MAX_VOLUME`) par une portée qui dépend de la force de la source.
-- [ ] **Combinaison des sources**, option de config (`gas_overlap_mode` : `max` ou `sum`) :
+- [x] **Sortir la concentration des blocs** : le gestionnaire garde la carte `position → concentration` ; c'est elle qui fait foi. Le gestionnaire ne pose plus aucun bloc de gaz dans le monde.
+  - Fait avec une carte simple `position → valeur`. Le découpage par chunk ou par section est reporté à la tâche 6, s'il sert à l'envoi des faux blocs.
+- [x] `SavedData` par dimension avec la liste des sources ; nuages recalculés au chargement du monde.
+  - Le gestionnaire est lui-même le `SavedData`. Par source : position, force et `reach` (progression), pour que le nuage ne repousse pas depuis zéro au chargement.
+  - Nuage en pause quand le chunk de la source est déchargé ; source retirée si son bloc a disparu (provisoire, remplacé par le registre de la tâche 5).
+- [x] `RadiationGasExposure` lit cette carte, et non plus l'état du bloc sous l'entité.
+  - Seuil `SATURATION` (100 % d'exposition) séparé du plafond d'affichage.
+- [x] Commande de debug `/cn radiationGas [pos]` : concentration, niveau affiché, mode, exposition et dose. À ranger sous `/cn radiation ...` (tâche 6).
+- [x] Vérifier la courbe de décroissance : aujourd'hui `RadiationCloud` divise par `1 + FALLOFF × distance`, puis `RadiationGasExposure` applique une courbe exponentielle (`CURVE = 4`).
+  - Nuage sphérique : distance effective = vol d'oiseau + détour imposé par les murs (au lieu des pas du BFS, qui donnaient un losange). `MAX_CELLS` passé à 32 768 (~3× plus de blocs par source).
+  - Commande `/cn radiationGas profile <force>` : concentration, exposition, dose et niveau de Radiation par distance. `RadiationCapability.getAmplifier` extrait pour partager la règle de niveau avec l'effet.
+  - Les réglages sont reportés à la tâche 3 (voir ci-dessous).
+- [x] Remplacer le budget de volume fixe (`VOLUME_PER_STRENGTH`, `MAX_VOLUME`) par une portée qui dépend de la force de la source.
+  - Portée = force × `RANGE_PER_STRENGTH`, expansion de 1 bloc par mise à jour, fondu au bord de la portée. La dilution en pièce fermée est abandonnée : seule la distance compte.
+- [x] **Combinaison des sources**, option de config (`gas_overlap_mode` : `max` ou `sum`) :
   - `max` : en chaque point, on garde la contribution la plus forte (comportement actuel de `RadiationGasManager`) ;
   - `sum` : en chaque point, on additionne la contribution de chaque source, calculée selon sa distance à ce point. Exemple : une zone de 10 × 10 avec une source dans chaque coin → le centre reçoit plus que la périphérie.
   - Le résultat dépend de la décroissance (`FALLOFF`) : plus elle est douce, plus le centre dépasse les zones proches des sources. À régler avec la télémétrie.
-- [ ] Stocker la concentration en décimal, sans la limite 1–15 actuelle (qui venait de la propriété du bloc de gaz) : sinon le mode `sum` sature vite. Ramener à 1–15 uniquement pour l'affichage (faux blocs, densité des particules).
+- [x] Stocker la concentration en décimal, sans la limite 1–15 actuelle (qui venait de la propriété du bloc de gaz) : sinon le mode `sum` sature vite. Ramener à 1–15 uniquement pour l'affichage (faux blocs, densité des particules).
 
 ### 2. Effet Irradié proportionnel à la dose
 
@@ -66,6 +75,11 @@ Le prototype du commit `94c21e5` (`feat(radiation): add WIP radiation gas spread
 - [ ] Ajouter un module de télémétrie pour les radiations : dose par source, par joueur, palier atteint, temps d'exposition.
 - [ ] Régler `CURVE`, `MAX_DOSE`, `FALLOFF` et la vitesse d'expansion à partir des mesures en jeu.
 - [ ] Exposer les valeurs d'équilibrage dans `CRadiation` (config serveur) plutôt qu'en constantes.
+  - `CURVE`, `FALLOFF` et `RANGE_PER_STRENGTH` sont regroupés dès la fin de la tâche 1 dans l'enum `GasTuning` (réglages dev dans le code, pas de fichier de config) : un préréglage par constante, `ACTIVE` désigne celui utilisé. Ce qui doit être réglable par les admins de serveur passera en config ici.
+- [ ] Points relevés par le profil (force 15) à l'étape 6, à trancher ici avec les retours des joueurs :
+  - **Radiation I sur toute la portée** : toute dose > 0 donne `amplifier_level_0` (dose 0,16 à 15 blocs), alors que le commentaire de la config dit qu'en dessous de `radiation_level_1` il n'y a pas d'effet. Touche aussi les items.
+  - **Radiation IV hors d'atteinte avec une seule source** : maximum 37 à 1 bloc (Radiation III) ; seul le mode `sum` atteint 60.
+  - **Pente très raide** : 62 % d'exposition à 1 bloc, 14 % à 5 blocs, presque rien au-delà.
 
 ### 4. Résistance des blocs à la propagation (à discuter au moment du dev)
 
@@ -137,6 +151,7 @@ Piste écartée : un bloc air custom posé dans le biome. Une explosion couvre d
 ### 6. Affichage : invisible par défaut, mode visible au choix
 
 - [ ] Mode invisible (par défaut) : aucun bloc de gaz posé, seulement des particules dont la densité suit la concentration.
+  - Existe déjà en version provisoire : `RadiationGasManager.DEBUG_PARTICLES` (`sendParticles` à chaque mise à jour).
   - Envoyées par le serveur au client (StoC), par exemple avec `ServerLevel.sendParticles`.
   - Mesurer le trafic réseau avec la télémétrie ; si c'est trop lourd, passer à une synchronisation des concentrations proches du joueur, avec des particules générées par le client.
 - [ ] Commande admin `/cn radiation visible on|off`, sous la commande `/cn` qui existe déjà pour la télémétrie. Elle n'agit que pour le joueur qui l'exécute.

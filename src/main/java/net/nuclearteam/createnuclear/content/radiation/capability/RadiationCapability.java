@@ -27,6 +27,7 @@ import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
 import net.nuclearteam.createnuclear.foundation.utility.ConfigValueResolver;
 import net.nuclearteam.createnuclear.foundation.utility.InventoryHashUtil;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
+import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
 
 import java.util.*;
 
@@ -197,17 +198,37 @@ public class RadiationCapability {
         return Mth.clamp(resistance, 0.0, 1.0);
     }
 
+    /**
+     * Radiation effect amplifier for a given radiation value, following the configured thresholds
+     * ({@code radiation_level_1..3} and {@code amplifier_level_0..3}).
+     * <p>
+     * Shared by {@link #applyEffects} and the debug command ({@code /cn radiationGas profile}),
+     * so both always agree.
+     * <p>
+     * Note: any value above 0 yields {@code amplifier_level_0}, while the config comment states that
+     * values below {@code radiation_level_1} apply no effect. Kept as is on purpose: to be settled
+     * during balancing.
+     *
+     * @param radiation total radiation, after resistance
+     * @return the amplifier to apply, or -1 if no effect should be applied
+     */
+    public static int getAmplifier(double radiation) {
+        if (radiation <= 0) return -1;
+
+        CRadiation config = CNConfigs.server().radiation;
+        if (radiation < config.radiationLevel1.get()) return config.amplifierLevel0.get();
+        if (radiation < config.radiationLevel2.get()) return config.amplifierLevel1.get();
+        if (radiation < config.radiationLevel3.get()) return config.amplifierLevel2.get();
+        return config.amplifierLevel3.get();
+    }
+
     private static void applyEffects(LivingEntity entity, double radiation) {
-        if (radiation <= 0) {
+        int amp = getAmplifier(radiation);
+
+        if (amp < 0) {
             entity.removeEffect(CNEffects.RADIATION);
             return;
         }
-
-        int amp;
-        if (radiation < CNConfigs.server().radiation.radiationLevel1.get()) amp = CNConfigs.server().radiation.amplifierLevel0.get();
-        else if (radiation < CNConfigs.server().radiation.radiationLevel2.get()) amp = CNConfigs.server().radiation.amplifierLevel1.get();
-        else if (radiation < CNConfigs.server().radiation.radiationLevel3.get()) amp = CNConfigs.server().radiation.amplifierLevel2.get();
-        else amp = CNConfigs.server().radiation.amplifierLevel3.get();
 
         MobEffectInstance current = entity.getEffect(CNEffects.RADIATION);
 

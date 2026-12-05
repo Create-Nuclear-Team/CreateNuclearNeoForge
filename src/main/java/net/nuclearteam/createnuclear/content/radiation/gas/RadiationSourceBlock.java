@@ -14,9 +14,15 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * WIP / debug : source de gaz radioactif. Clic droit pour changer la force (1..15).
- * Se ré-enregistre toutes les secondes via un scheduled tick (sauvegardé avec le monde),
- * donc la source survit au rechargement alors que le manager est en mémoire.
+ * WIP / debug: radioactive gas source. Right-click to change the strength (1..15).
+ * <p>
+ * Registration with {@link RadiationGasManager}: onPlace (placement and strength change,
+ * called on every state change of the block), onRemove (removal). Sources are saved
+ * by the manager (SavedData).
+ * <p>
+ * The scheduled tick that re-registers every second has been redundant since then: it acts as a
+ * migration for prototype worlds (sources not yet in the save) and costs nothing (same strength =
+ * no write). To be decided in task 5, together with the registration of emitters.
  */
 public class RadiationSourceBlock extends Block {
     public static final IntegerProperty STRENGTH = IntegerProperty.create("strength", 1, RadiationGasBlock.MAX_CONCENTRATION);

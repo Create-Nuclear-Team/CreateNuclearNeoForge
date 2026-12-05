@@ -2,74 +2,95 @@ package net.nuclearteam.createnuclear.content.radiation.gas;
 
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.Level;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.nuclearteam.createnuclear.CreateNuclear;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 
 /**
- * Gestionnaire du gaz radioactif, un par dimension.
+ * Radioactive gas manager, one per dimension.
  * <p>
- * Toutes les {@link #UPDATE_INTERVAL} ticks, il fait avancer chaque nuage ({@link RadiationCloud})
- * et combine leurs concentrations dans une carte en mémoire, selon le mode choisi dans la config
- * ({@link GasOverlapMode} : max ou sum).
+ * Every {@link #UPDATE_INTERVAL} ticks, it advances each cloud ({@link RadiationCloud}) and combines
+ * their concentrations into an in-memory map, following the mode chosen in the config
+ * ({@link GasOverlapMode}: max or sum).
  * <p>
- * Cette carte fait foi : aucun bloc de gaz n'est posé dans le monde. Le gaz est invisible,
- * l'affichage (particules, faux blocs) est fait à part (tâche 6).
+ * This map is the source of truth: no gas block is placed in the world. The gas is invisible;
+ * display (particles, fake blocks) is handled separately (task 6).
  * <p>
- * WIP : les sources et la carte ne vivent qu'en mémoire. Après un redémarrage, les sources se
- * réinscrivent elles-mêmes (scheduled tick de {@link RadiationSourceBlock}) et les nuages repartent
- * de zéro. La persistance des sources arrive avec le {@code SavedData} (étape 5).
+ * It is a {@link SavedData}: Minecraft loads, saves and unloads it with the dimension
+ * (file {@code data/createnuclear_radiation_gas.dat} of each dimension, one instance per
+ * {@code ServerLevel}). Only the sources are saved (position, strength, progress);
+ * the concentration map is recomputed on the first update after loading.
  */
 @EventBusSubscriber(modid = CreateNuclear.MOD_ID)
-public class RadiationGasManager {
-    /** Intervalle entre deux mises à jour du gaz, en ticks (20 = 1 seconde). */
-    private static final int UPDATE_INTERVAL = 20;
-    /** WIP : particules envoyées par le serveur pour voir le nuage invisible (remplacées par la tâche 6). */
-    private static final boolean DEBUG_PARTICLES = true;
-    private static final Map<ResourceKey<Level>, RadiationGasManager> MANAGERS = new HashMap<>();
+public class RadiationGasManager extends SavedData {
+    /** Name of the save file ({@code createnuclear_radiation_gas}), in the data/ folder of each dimension. */
+    private static final String DATA_NAME = String.join("_", CreateNuclear.MOD_ID, "radiation", "gas");
+    /** NBT key of the source list. */
+    private static final String TAG_SOURCES = "sources";
 
-    /** Nuages actifs, indexés par la position de leur source. */
+    /** Creation (empty) and reading from disk; DataFixTypes.LEVEL: same choice as PersistentIrradiatedZones. */
+    private static final SavedData.Factory<RadiationGasManager> FACTORY = new SavedData.Factory<>(RadiationGasManager::new, RadiationGasManager::load, DataFixTypes.LEVEL);
+
+    /** Interval between two gas updates, in ticks (20 = 1 second). */
+    private static final int UPDATE_INTERVAL = 20;
+    /** WIP: particles sent by the server to see the invisible cloud (replaced by task 6). */
+    private static final boolean DEBUG_PARTICLES = true;
+
+    /** Active clouds, indexed by the position of their source. Saved. */
     private final Map<BlockPos, RadiationCloud> clouds = new HashMap<>();
-    /** Source de vérité : position (long) -> concentration décimale, résultat de la dernière mise à jour. */
+    /**
+     * Source of truth: position (long) -> decimal concentration, result of the last update.
+     * Never saved: recomputed from the sources.
+     */
     private Long2DoubleOpenHashMap concentrations = new Long2DoubleOpenHashMap();
 
-    /** Gestionnaire de la dimension, créé au premier appel. */
+    /**
+     * Manager of the dimension: read from disk on the first call, or created empty.
+     * Later calls return the same instance (cached by the {@code DimensionDataStorage}).
+     */
     public static RadiationGasManager get(ServerLevel level) {
-        return MANAGERS.computeIfAbsent(level.dimension(), k -> new RadiationGasManager());
+        return level.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
     }
 
     /**
-     * Déclare une source à cette position, ou met à jour sa force si elle existe déjà.
-     * Le nuage garde sa progression (sa portée actuelle) d'un appel à l'autre.
+     * Declares a source at this position, or updates its strength if it already exists.
+     * The cloud keeps its progress (its current reach) from one call to the next.
+     * Only writes to disk when something changes: a repeated call with the same strength
+     * (scheduled tick of {@link RadiationSourceBlock}) costs nothing.
      *
-     * @param strength force de la source, 0 = n'émet pas
+     * @param strength strength of the source, 0 = does not emit
      */
     public void setSource(BlockPos pos, int strength) {
-        clouds.computeIfAbsent(pos.immutable(), RadiationCloud::new).setStrength(strength);
+        // New source (strength 0 on creation) or different strength => needs saving
+        if (clouds.computeIfAbsent(pos.immutable(), RadiationCloud::new).setStrength(strength)) setDirty();
     }
 
-    /** Retire la source ; son gaz disparaît de la carte à la mise à jour suivante. */
+    /** Removes the source; its gas disappears from the map on the next update. */
     public void removeSource(BlockPos pos) {
-        clouds.remove(pos);
+        if (clouds.remove(pos) != null) setDirty();
     }
 
     /**
-     * Concentration de gaz sur ce bloc, telle que calculée à la dernière mise à jour.
+     * Gas concentration on this block, as computed during the last update.
      *
-     * @return concentration décimale sans plafond, 0 si le gaz n'atteint pas ce bloc
+     * @return decimal concentration with no cap, 0 if the gas does not reach this block
      */
     public double getConcentration(BlockPos pos) {
-        return concentrations.get(pos.asLong()); // valeur par défaut de fastutil : 0
+        return concentrations.get(pos.asLong()); // fastutil default value: 0
     }
 
     @SubscribeEvent
@@ -78,46 +99,97 @@ public class RadiationGasManager {
             get(level).update(level);
     }
 
-    /** Dimension déchargée : on oublie son gestionnaire (rien n'est sauvegardé pour l'instant, cf. étape 5). */
-    @SubscribeEvent
-    public static void onLevelUnload(LevelEvent.Unload event) {
-        if (event.getLevel() instanceof Level level) MANAGERS.remove(level.dimension());
-    }
-
-    /** Fait avancer tous les nuages et reconstruit la carte des concentrations. */
+    /**
+     * Advances all clouds and rebuilds the concentration map.
+     * Marks the manager for saving if a source was removed or if a progress changed.
+     */
     private void update(ServerLevel level) {
-        // Aucune source et carte déjà vide : rien à calculer ni à vider
+        // No source and the map is already empty: nothing to compute or clear
         if (clouds.isEmpty() && concentrations.isEmpty()) return;
 
-        // Plusieurs sources qui se chevauchent : combinées selon la config (max ou sum).
-        // Mode lu une seule fois par mise à jour, pas pour chacun des milliers de blocs.
+        // Several overlapping sources: combined according to the config (max or sum).
+        // Mode read once per update, not for each of the thousands of blocks.
         GasOverlapMode mode = CNConfigs.server().radiation.gasOverlapMode.get();
         Long2DoubleOpenHashMap next = new Long2DoubleOpenHashMap();
-        for (RadiationCloud cloud : clouds.values())
-            // mergeDouble : bloc absent => prend la valeur ; déjà présent => mode.combine(ancienne, nouvelle)
+        // Modified in the loop, outside the fastForEach lambda (a lambda cannot modify a local variable)
+        boolean changed = false;
+
+        // Explicit iterator: allows removing a source while iterating (it.remove())
+        Iterator<RadiationCloud> it = clouds.values().iterator();
+        while (it.hasNext()) {
+            RadiationCloud cloud = it.next();
+            BlockPos origin = cloud.getOrigin();
+
+            // Chunk of the source unloaded: cloud paused (nothing in the map), progress kept.
+            // Prevents a neighbour that is still loaded from leaking gas out of a source that is no longer simulated.
+            if (!level.isLoaded(origin)) continue;
+
+            // Safety net: the block disappeared without going through onRemove (external edit, regenerated chunk...)
+            // => ghost source, otherwise saved forever. WIP: replaced by RadiationEmitters (task 5).
+            if (!(level.getBlockState(origin).getBlock() instanceof RadiationSourceBlock)) {
+                it.remove();
+                changed = true;
+                continue;
+            }
+
+            int reachBefore = cloud.getReach();
+            // mergeDouble: absent block => takes the value; already present => mode.combine(old, new)
             cloud.update(level).long2DoubleEntrySet().fastForEach(e -> next.mergeDouble(e.getLongKey(), e.getDoubleValue(), mode::combine));
-        // On remplace la carte d'un coup : un bloc que plus aucun nuage n'atteint disparaît de lui-même
+            // Progress is part of the save: rewrite it while the cloud grows or shrinks
+            changed |= cloud.getReach() != reachBefore;
+        }
+
+        // Replace the map at once: a block no longer reached by any cloud disappears by itself
         concentrations = next;
+        if (changed) setDirty();
 
         if (DEBUG_PARTICLES) spawnDebugParticles(level);
     }
 
     /**
-     * WIP : rend le nuage visible avec des particules envoyées par le serveur ({@code sendParticles},
-     * reçu par les joueurs à moins de 32 blocs). Densité qui suit la concentration affichée.
-     * Remplacé par la tâche 6 (particules StoC mesurées par la télémétrie, faux blocs).
+     * WIP: makes the cloud visible with particles sent by the server ({@code sendParticles},
+     * received by players within 32 blocks). Density follows the displayed concentration.
+     * Replaced by task 6 (server-to-client particles measured with telemetry, fake blocks).
      */
     private void spawnDebugParticles(ServerLevel level) {
         RandomSource random = level.getRandom();
         concentrations.long2DoubleEntrySet().fastForEach(e -> {
             int c = RadiationGasBlock.displayLevel(e.getDoubleValue());
-            // Même densité que RadiationGasBlock.animateTick : 1 chance sur 2 à 15, 1 sur 16 à 1
+            // Same density as RadiationGasBlock.animateTick: 1 chance in 2 at 15, 1 in 16 at 1
             if (c < 1 || random.nextInt(RadiationGasBlock.MAX_CONCENTRATION + 2 - c) != 0) return;
             BlockPos pos = BlockPos.of(e.getLongKey());
-            // 1 particule au centre du bloc, écart aléatoire de ±0,3 sur chaque axe, vitesse 0
+            // 1 particle at the centre of the block, random spread of ±0.3 on each axis, speed 0
             level.sendParticles(RadiationGasBlock.DEBUG_PARTICLE,
                     pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                     1, 0.3, 0.3, 0.3, 0);
         });
+    }
+
+    /**
+     * Reads the file: recreates the sources. Clouds are recomputed on the next update
+     * (less than a second), at their saved progress: no regrowth from zero.
+     */
+    private static RadiationGasManager load(CompoundTag tag, HolderLookup.Provider registries) {
+        RadiationGasManager manager = new RadiationGasManager();
+        ListTag list = tag.getList(TAG_SOURCES, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            RadiationCloud cloud = RadiationCloud.load(list.getCompound(i));
+            manager.clouds.put(cloud.getOrigin(), cloud);
+        }
+
+        return manager;
+    }
+
+    /**
+     * Writes the file. Called by Minecraft (autosave, server stop) only if
+     * {@link #setDirty()} was called since the last save.
+     */
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
+        ListTag list = new ListTag();
+        clouds.values().forEach(cloud -> list.add(cloud.save()));
+        tag.put(TAG_SOURCES, list);
+
+        return tag;
     }
 }

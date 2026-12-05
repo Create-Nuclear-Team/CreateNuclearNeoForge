@@ -3,18 +3,18 @@ package net.nuclearteam.createnuclear.content.radiation.gas;
 import java.util.function.DoubleBinaryOperator;
 
 /**
- * Façon de combiner plusieurs sources de gaz qui atteignent le même bloc.
- * Choisie dans la config serveur ({@code radiation.gas_overlap_mode}).
+ * How several gas sources reaching the same block are combined.
+ * Chosen in the server config ({@code radiation.gas_overlap_mode}).
  * <p>
- * La règle est portée par l'enum elle-même : ajouter un mode ne demande pas de toucher
- * au gestionnaire ({@link RadiationGasManager}).
+ * The rule is carried by the enum itself: adding a mode does not require touching
+ * the manager ({@link RadiationGasManager}).
  */
 public enum GasOverlapMode {
-    /** La source la plus forte l'emporte : pas d'addition. */
+    /** The strongest source wins: no addition. */
     MAX(Math::max),
     /**
-     * Les contributions de chaque source s'additionnent, chacune calculée selon sa propre distance.
-     * Un point entouré de plusieurs sources reçoit donc plus que la périphérie.
+     * The contributions of every source are added, each computed from its own distance.
+     * A point surrounded by several sources therefore receives more than the outskirts.
      */
     SUM(Double::sum);
 
@@ -25,9 +25,9 @@ public enum GasOverlapMode {
     }
 
     /**
-     * @param current concentration déjà présente sur le bloc
-     * @param added   contribution d'une nouvelle source sur ce bloc
-     * @return la concentration combinée
+     * @param current concentration already present on the block
+     * @param added   contribution of a new source on this block
+     * @return the combined concentration
      */
     public double combine(double current, double added) {
         return combiner.applyAsDouble(current, added);

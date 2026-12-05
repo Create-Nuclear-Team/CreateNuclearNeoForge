@@ -1,16 +1,3 @@
-/weather clear
-/playsound createnuclear:reacteur/activation
-/playsound createnuclear:reacteur/activation block Dev -495.46 68.45 491.00 255
-/playsound createnuclear:reacteur/activation block Dev -495.46 68.45 491.00 255 1
-/playsound createnuclear:reacteur/activation master Dev -495.46 68.45 491.00 255 1
-/playsound createnuclear:reacteur/activation master Dev ~ ~ ~ 255 1
-/playsound createnuclear:reacteur/activation master Dev ~ ~ ~ 255 2 1
-/playsound createnuclear:reacteur/running master Dev ~ ~ ~ 255 2 1
-/effect give Dev createnuclear:iodine infinite 255 true
-/gamerule keepInventory true
-/kill
-/effect give Dev createnuclear:iodine infinite 255 true
-/time set day
 /effect give Dev createnuclear:iodine infinite 255 true
 /give Dev minecraft:debug_stick
 /time set day
@@ -99,3 +86,16 @@
 /cn radiationGas ~ ~ ~
 /cn radiationGas ~ ~1 ~
 /cn radiationGas ~ ~2 ~
+/cn radiationGas ~ ~1 ~
+/tick sprint 300d
+/tick sprint stop
+/time set day
+/cn radiationGas ~ ~1 ~
+/cn radiationGas profile 60
+/cn radiationGas profile 1
+/cn radiationGas profile 15
+/tick freeze
+/tick unfreeze
+/cn radiationGas profile 15
+/cn radiationGas profile 5
+/cn radiationGas profile 15
