@@ -13,6 +13,7 @@ public class CNCommands {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("cn")
             .requires(cs -> cs.hasPermission(0))
             .then(RadiationInfoCommand.register())
+            .then(RadiationGasCommand.register())
             .then(TelemetryCommand.register())
         ;
         LiteralCommandNode<CommandSourceStack> createNuclearRoot = dispatcher.register(root);

@@ -4,6 +4,8 @@ import net.createmod.catnip.config.ConfigBase;
 import net.minecraft.MethodsReturnNonnullByDefault;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.ModConfigSpec.ConfigValue;
+import net.nuclearteam.createnuclear.content.radiation.gas.GasOverlapMode;
+
 import java.util.List;
 
 @MethodsReturnNonnullByDefault
@@ -16,6 +18,7 @@ public class CRadiation extends ConfigBase {
     public final ConfigInt amplifierLevel1 = i(1, 0, 10, "amplifier_level_1", Comments.amplifierLevel1);
     public final ConfigInt amplifierLevel2 = i(2, 0, 10, "amplifier_level_2", Comments.amplifierLevel2);
     public final ConfigInt amplifierLevel3 = i(3, 0, 10, "amplifier_level_3", Comments.amplifierLevel3);
+    public final ConfigEnum<GasOverlapMode> gasOverlapMode = e(GasOverlapMode.MAX, "gas_overlap_mode", Comments.gasOverlapMode);
     public final ConfiguredLists configuredLists = nested(0, ConfiguredLists::new, Comments.list);
 
     @Override
@@ -39,6 +42,9 @@ public class CRadiation extends ConfigBase {
                         + "- Add entries as namespace:entity_name strings.\n"
                         + "- Example: \"minecraft:armor_stand\"\n"
                         + "- Remove an entry to stop excluding it.\n";
+        static String gasOverlapMode = "How several radiation gas sources reaching the same block are combined.\n"
+                + "MAX: the strongest source wins (no addition).\n"
+                + "SUM: contributions of every source are added, so a point surrounded by several sources receives more.";
     }
 
     public static class ConfiguredLists extends ConfigBase {
