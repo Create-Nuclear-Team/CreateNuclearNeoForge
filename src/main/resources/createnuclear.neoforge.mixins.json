@@ -12,7 +12,8 @@
     "client.RadiationHeartMixin",
     "client.AntiRadiationArmorTextureMixin",
     "client.CameraAccessor",
-    "client.GameRendererMixin"
+    "client.GameRendererMixin",
+    "client.LevelRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -8,6 +8,7 @@ public class CBiomeRestore extends ConfigBase {
     public final ConfigBool restoreInCircle = b(true, "restore_in_circle", Comments.restoreInCircle);
     public final ConfigInt restoreRadiusChunks = i(4, 0, 32, "restore_radius_chunks", Comments.restoreRadiusChunks);
     public final ConfigInt maxCharge = i(8, 1, 64, "maxCharge", Comments.maxCharge);
+    public final ConfigInt falloutRainSeconds = i(600, 0, 24000, "fallout_rain_seconds", Comments.falloutRainSeconds);
 
     @Override
     public String getName() {
@@ -15,7 +16,8 @@ public class CBiomeRestore extends ConfigBase {
     }
 
     private static class Comments {
-        static String maxCharge = "Maximum number of charges the Biome Restore Cell can hold.";
+        static String falloutRainSeconds = "How long, in seconds, it rains after a reactor explosion. The rain is radioactive green inside irradiated biomes. 0 disables it.";
+        static String maxCharge ="Maximum number of charges the Biome Restore Cell can hold.";
         static String restoreInCircle = "When enabled, restoring an irradiated biome also restores the surrounding chunks within restore_radius_chunks. When disabled, only the chunk being targeted is restored.";
         static String restoreRadiusChunks = "Radius, in chunks, of the circular area restored around the targeted chunk. Only used when restore_in_circle is enabled.";
     }

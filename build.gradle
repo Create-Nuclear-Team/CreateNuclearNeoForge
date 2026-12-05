@@ -194,10 +194,6 @@ repositories {
         }
     } // Xaero's Maven
     maven {
-        name "Krystals Maven"
-        url "https://krystalsmaven.oreostack.uk/releases" // TFMG
-    }
-    maven {
         name = "Latvian Maven"
         url = "https://maven.latvian.dev/releases" // KubeJS, Rhino
         content {
@@ -247,14 +243,14 @@ dependencies {
         runtimeOnly("maven.modrinth:architectury-api:1IiqEQGl")
     }
 
-    compileOnly("maven.modrinth:punchy-fpa:luK5HVTT")
+    compileOnly("maven.modrinth:punchy-fpa:pk9eILcr")
     if (project.enable_punchy.toBoolean()) {
-        runtimeOnly("maven.modrinth:punchy-fpa:luK5HVTT")
+        runtimeOnly("maven.modrinth:punchy-fpa:pk9eILcr")
     }
 
-    compileOnly("com.drmangotea:tfmg:${minecraft_version}-${tfmg_version}"){ transitive = false }
+    compileOnly("maven.modrinth:tfmg-community-edition:${tfmg_version}"){ transitive = false }
     if (project.enable_tfmg.toBoolean()) {
-        runtimeOnly("com.drmangotea:tfmg:${minecraft_version}-${tfmg_version}"){ transitive = false }
+        runtimeOnly("maven.modrinth:tfmg-community-edition:${tfmg_version}"){ transitive = false }
     }
 
     switch (recipe_viewer.toLowerCase(Locale.ROOT)) {

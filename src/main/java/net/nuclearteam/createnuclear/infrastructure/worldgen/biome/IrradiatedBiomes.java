@@ -47,9 +47,11 @@ public class IrradiatedBiomes {
 
         return new Biome.BiomeBuilder()
                 .mobSpawnSettings(spawnBuilder.build())
-                .hasPrecipitation(false)
+                // Precipitation is enabled so fallout rain can fall here; the high temperature keeps it
+                // rain (never snow), and LevelRendererMixin tints it radioactive green.
+                .hasPrecipitation(true)
                 .temperature(2.0f)
-                .downfall(0f)
+                .downfall(0.4f)
                 .specialEffects(effectBuilder.build())
                 .generationSettings(generation.build())
                 .build();

@@ -14,6 +14,7 @@ import net.nuclearteam.createnuclear.compat.Mods;
 import net.nuclearteam.createnuclear.compat.aeronotics.sable.SableCompat;
 import net.nuclearteam.createnuclear.content.explosion.NuclearExplosionEntity;
 import net.nuclearteam.createnuclear.foundation.utility.CreateNuclearLang;
+import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import net.nuclearteam.createnuclear.foundation.utility.NotifyUtil;
 import net.nuclearteam.createnuclear.infrastructure.worldgen.biome.BiomeIrradiationService;
 import net.nuclearteam.createnuclear.infrastructure.worldgen.biome.CNBiomes;
@@ -44,6 +45,18 @@ public class ReactorMeltdownExecutor implements IExplosionService {
 
         BiomeIrradiationService.circularArea(level, globalPos, CNBiomes.Irradiated.PLAIN, (int) (size * 30));
 
+        startFalloutRain(level);
+    }
+
+    /**
+     * Starts (or extends) rain after the explosion. Inside irradiated biomes it is rendered
+     * green by LevelRendererMixin. Dimensions without weather (Nether, End) ignore this.
+     */
+    private static void startFalloutRain(ServerLevel level) {
+        int durationTicks = CNConfigs.server().biomeRestore.falloutRainSeconds.get() * 20;
+        if (durationTicks <= 0) return;
+
+        level.setWeatherParameters(0, durationTicks, true, level.isThundering());
     }
 
     /**
