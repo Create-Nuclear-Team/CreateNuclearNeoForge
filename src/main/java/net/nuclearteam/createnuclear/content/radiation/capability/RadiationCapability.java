@@ -8,6 +8,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EntityType;
@@ -24,6 +25,7 @@ import net.nuclearteam.createnuclear.*;
 import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
 import net.nuclearteam.createnuclear.api.radiation.IRadiationSource;
 import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
+import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
 import net.nuclearteam.createnuclear.foundation.utility.ConfigValueResolver;
 import net.nuclearteam.createnuclear.foundation.utility.InventoryHashUtil;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
@@ -128,7 +130,7 @@ public class RadiationCapability {
 
         double contagionDose = cap.getContagionTicks() > 0 ? cap.getContagionDose() : 0;
 
-        double totalRaw = cap.getRadiation() + getRawBiomeRadiation(biomeKey) + contagionDose;
+        double totalRaw = cap.getRadiation() + getRawBiomeRadiation(biomeKey) + contagionDose + getGasDose(entity, level);
         double resistance = getRadiationResistance(entity);
         double totalRadiation = totalRaw * (1.0 - resistance);
 
@@ -205,9 +207,11 @@ public class RadiationCapability {
      * Shared by {@link #applyEffects} and the debug command ({@code /cn radiationGas profile}),
      * so both always agree.
      * <p>
-     * Note: any value above 0 yields {@code amplifier_level_0}, while the config comment states that
-     * values below {@code radiation_level_1} apply no effect. Kept as is on purpose: to be settled
-     * during balancing.
+     * Levels: above 0 -> {@code amplifier_level_0} (Radiation I); from {@code radiation_level_1} ->
+     * {@code amplifier_level_1} (II); from {@code radiation_level_2} -> III; from {@code radiation_level_3} -> IV.
+     * <p>
+     * Note: any value above 0 applies an effect, even a tiny one (e.g. the edge of a gas cloud).
+     * Whether a "no effect" zone is needed is a balancing question (task 3).
      *
      * @param radiation total radiation, after resistance
      * @return the amplifier to apply, or -1 if no effect should be applied
@@ -240,6 +244,27 @@ public class RadiationCapability {
         if (current == null || current.getDuration() <= 40) {
             entity.addEffect(new MobEffectInstance(CNEffects.RADIATION, 100, amp, true, true));
         }
+    }
+
+    /**
+     * Dose received from the radioactive gas (see {@link RadiationGasExposure}), added to {@code totalRaw}
+     * like items, biome and contagion: resistance and config thresholds apply to it automatically.
+     * <p>
+     * Players are always affected; mobs too unless {@code gas_affects_mobs} is off.
+     * The gas manager only exists on the server, hence the {@link ServerLevel} check.
+     * <p>
+     * Exclusions handled upstream by {@link #canBeIrradiated} (gas and every other source alike):
+     * the {@code createnuclear:irradiated_immune} entity tag for specific mobs, and {@code entity_blacklist}.
+     * It also returns false when {@code enabled_item_radiation} is off, so that option disables the gas
+     * too (it acts as the global radiation switch).
+     *
+     * @return 0 if the entity is not affected, otherwise the gas dose before resistance
+     */
+    private static double getGasDose(LivingEntity entity, Level level) {
+        if (!(level instanceof ServerLevel server)) return 0;
+        // Players are always affected; mobs only if the config allows it
+        if (!(entity instanceof Player) && !CNConfigs.server().radiation.gasAffectsMobs.get()) return 0;
+        return RadiationGasExposure.getDose(server, entity);
     }
 
     @Override

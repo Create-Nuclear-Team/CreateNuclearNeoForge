@@ -13,8 +13,8 @@ import net.minecraft.world.entity.LivingEntity;
  * Server side only: the manager does not exist on the client. The Geiger counter (task 7) will use
  * the value synced with the player, not this class.
  * <p>
- * Not yet wired to the Irradiated effect: adding the dose to {@code RadiationCapability}
- * (computation of {@code totalRaw}) is task 2.
+ * Wired to the Irradiated effect by {@code RadiationCapability.getGasDose}: the dose is added to
+ * {@code totalRaw}, then reduced by the entity's resistance (players, and mobs unless {@code gas_affects_mobs} is off).
  */
 public final class RadiationGasExposure {
     /**
@@ -26,8 +26,8 @@ public final class RadiationGasExposure {
 
     /**
      * Dose at 100% exposure.
-     * To review (task 2): higher than radiation_level_3 (50), while the config describes that threshold
-     * as Radiation III, not IV; the config maximum (50) will also have to be raised.
+     * With the default thresholds, 60 is above {@code radiation_level_3} (50): full exposure gives Radiation IV
+     * (before resistance). Single source in MAX mode: about 37 at 1 block (Radiation III), see task 3.
      */
     private static final double MAX_DOSE = 60.0;
 

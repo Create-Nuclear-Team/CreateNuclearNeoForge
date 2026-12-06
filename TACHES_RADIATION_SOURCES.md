@@ -64,11 +64,14 @@ Le prototype du commit `94c21e5` (`feat(radiation): add WIP radiation gas spread
 
 ### 2. Effet Irradié proportionnel à la dose
 
-- [ ] Ajouter la dose du gaz dans `RadiationCapability`, au calcul de `totalRaw` (vers la ligne 130) :
+- [x] Ajouter la dose du gaz dans `RadiationCapability`, au calcul de `totalRaw` (vers la ligne 130) :
   `cap.getRadiation() + biome + contagion + dose du gaz`.
   - La résistance (`IRRADIATED_RESISTANCE`) et les paliers de config (`radiation_level_1..3`) s'appliquent alors automatiquement.
-- [ ] Mobs : rien à faire pour l'instant. Prévoir le point d'extension pour plus tard, par exemple une option `gas_affects_mobs` (désactivée par défaut) ou un tag d'entités. Le tick de `RadiationCapability` traite déjà toutes les entités, il suffira de lever le filtre.
-- [ ] Incohérence à corriger : le commentaire de `RadiationGasExposure.MAX_DOSE` parle de « Radiation IV » au-dessus de `radiation_level_3`, alors que la config décrit `radiation_level_3` comme le seuil de Radiation III. Il faut aussi relever le maximum de la config (50), sinon une dose de 60 n'est pas réglable.
+  - Fait par `getGasDose`. `enabled_item_radiation` coupe aussi le gaz : il sert d'interrupteur général.
+- [x] Mobs : **affectés par défaut**. Option `gas_affects_mobs` (activée par défaut) pour réserver le gaz aux joueurs.
+  - Exclusion au cas par cas : tag `createnuclear:irradiated_immune` (déjà vérifié par `canBeIrradiated`, vaut pour toutes les sources) ou `entity_blacklist`.
+- [x] Incohérence à corriger : le commentaire de `RadiationGasExposure.MAX_DOSE` parle de « Radiation IV » au-dessus de `radiation_level_3`, alors que la config décrit `radiation_level_3` comme le seuil de Radiation III. Il faut aussi relever le maximum de la config (50), sinon une dose de 60 n'est pas réglable.
+  - C'est le code qui faisait foi : les commentaires de la config avaient un cran de décalage et ont été alignés dessus (comportement inchangé). Maximum des seuils passé à 1000. Commentaire de `enabled_item_radiation` corrigé (interrupteur général, clé inchangée).
 
 ### 3. Équilibrer l'effet de radiation
 
@@ -77,7 +80,7 @@ Le prototype du commit `94c21e5` (`feat(radiation): add WIP radiation gas spread
 - [ ] Exposer les valeurs d'équilibrage dans `CRadiation` (config serveur) plutôt qu'en constantes.
   - `CURVE`, `FALLOFF` et `RANGE_PER_STRENGTH` sont regroupés dès la fin de la tâche 1 dans l'enum `GasTuning` (réglages dev dans le code, pas de fichier de config) : un préréglage par constante, `ACTIVE` désigne celui utilisé. Ce qui doit être réglable par les admins de serveur passera en config ici.
 - [ ] Points relevés par le profil (force 15) à l'étape 6, à trancher ici avec les retours des joueurs :
-  - **Radiation I sur toute la portée** : toute dose > 0 donne `amplifier_level_0` (dose 0,16 à 15 blocs), alors que le commentaire de la config dit qu'en dessous de `radiation_level_1` il n'y a pas d'effet. Touche aussi les items.
+  - **Radiation I sur toute la portée** : toute dose > 0 donne `amplifier_level_0` (dose 0,16 à 15 blocs) : pas de zone « sans effet ». Faut-il en ajouter une (nouveau seuil) ? Touche aussi les items et les biomes.
   - **Radiation IV hors d'atteinte avec une seule source** : maximum 37 à 1 bloc (Radiation III) ; seul le mode `sum` atteint 60.
   - **Pente très raide** : 62 % d'exposition à 1 bloc, 14 % à 5 blocs, presque rien au-delà.
 

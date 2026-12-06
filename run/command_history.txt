@@ -1,10 +1,3 @@
-/effect give Dev createnuclear:iodine infinite 255 true
-/give Dev minecraft:debug_stick
-/time set day
-/gamerule spawnChunkRadius 0
-/gamerule spawnRadius 0
-/effect clear
-/gamerule spawnRadius 0
 /gamerule spawnChunkRadius 0
 /kill @e[type=!minecraft:player]
 /effect clear
@@ -99,3 +92,10 @@
 /cn radiationGas profile 15
 /cn radiationGas profile 5
 /cn radiationGas profile 15
+/weather clear
+/tp @e ~ ~ ~
+/time set day
+/gamerule doDaylightCycle false
+/tick sprint 300d
+/tick sprint stop
+/tp @e ~ ~ ~
