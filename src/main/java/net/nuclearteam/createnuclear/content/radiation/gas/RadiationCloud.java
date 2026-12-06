@@ -36,6 +36,29 @@ public class RadiationCloud {
     private int reach;     // distance currently reached by the gas, grows up to getRange()
 
     /**
+     * State of the cloud after its last update. Telemetry only: never saved, never read by the
+     * gameplay (a loaded cloud starts as {@link #GROWING} and gets its real status on the first update).
+     */
+    public enum Status {
+        /** Strength 0: no gas. */
+        OFF,
+        /** Reach still below the range: the leak is progressing. */
+        GROWING,
+        /** Reach equals the range: the cloud has its final size. */
+        FULL,
+        /** Walls stopped the gas before the reach: closed area. */
+        ENCLOSED,
+        /** The BFS hit {@link #MAX_CELLS}: the cloud is truncated (balancing or cap to review). */
+        CAPPED,
+        /** Chunk of the source unloaded: not simulated, progress kept (set by the manager). */
+        PAUSED
+    }
+
+    // Telemetry only, not saved (see Status)
+    private Status status = Status.GROWING;
+    private int lastCells; // blocks with gas after the last update
+
+    /**
      * New cloud with strength 0 (does not emit until {@link #setStrength} is called).
      *
      * @param origin position of the source, must be immutable (used as a key in the manager)
@@ -63,6 +86,14 @@ public class RadiationCloud {
     /** Distance currently reached by the gas, saved so the cloud does not restart from zero on load. */
     public int getReach() { return reach; }
 
+    /** State after the last update, for telemetry (see {@link Status}). */
+    public Status getStatus() { return status; }
+    /** Number of blocks with gas after the last update, for telemetry. */
+    public int getLastCells() { return lastCells; }
+
+    /** Marks the cloud as paused (chunk unloaded); called by the manager instead of {@link #update}. */
+    public void pause() { status = Status.PAUSED; }
+
     /**
      * Range (in blocks of effective distance) of a source with this strength.
      * Static: usable without a cloud or a level (the {@code profile} command).
@@ -87,6 +118,8 @@ public class RadiationCloud {
         if (range <= 0) {
             // Source turned off: restart from zero, it will leak progressively again if turned back on
             reach = 0;
+            status = Status.OFF;
+            lastCells = 0;
             return result;
         }
 
@@ -120,9 +153,14 @@ public class RadiationCloud {
             }
         }
 
+        // Status computed before reach is clamped below: "enclosed" compares with the reach aimed at
+        boolean capped = distances.size() >= MAX_CELLS;
+        boolean enclosed = farthest < reach;
+        status = capped ? Status.CAPPED : enclosed ? Status.ENCLOSED : reach >= range ? Status.FULL : Status.GROWING;
+
         // Blocked by walls before reach = enclosed area. Clamp reach to it:
         // if a wall breaks later, the leak resumes progressively instead of appearing all at once.
-        if (farthest < reach) reach = (int) Math.ceil(farthest);
+        if (enclosed) reach = (int) Math.ceil(farthest);
 
         // Concentration of each reached block, based on its effective distance to the source
         distances.long2IntEntrySet().fastForEach(e -> {
@@ -130,6 +168,8 @@ public class RadiationCloud {
             double c = concentrationAt(strength, dist, range);
             if (c > 0) result.put(e.getLongKey(), c); // beyond range + 1, edgeFade < 0 => discarded
         });
+        lastCells = result.size();
+
         return result;
     }
 

@@ -1,5 +1,8 @@
 package net.nuclearteam.createnuclear.content.radiation.telemetry;
 
+import net.minecraft.server.level.ServerLevel;
+import net.nuclearteam.createnuclear.content.radiation.gas.RadiationCloud;
+import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasManager;
 import net.nuclearteam.createnuclear.foundation.telemetry.api.ITelemetryModule;
 import net.nuclearteam.createnuclear.foundation.telemetry.api.RegisterTelemetryModule;
 import net.nuclearteam.createnuclear.foundation.telemetry.api.TelemetryCategory;
@@ -12,7 +15,8 @@ import java.util.function.IntSupplier;
  * Telemetry module {@value #ID}: radiation exposure of entities and radioactive gas sources, used to
  * balance the radiation effect (task 3 of TACHES_RADIATION_SOURCES.md).
  * <p>
- * Events come from the radiation code itself (exposure through {@link RadiationTelemetry}, gas manager);
+ * Events come from the radiation code itself (exposure through {@link RadiationTelemetry}, gas through
+ * {@link GasTelemetry});
  * the module never iterates over the world. It only observes: no option changes the gameplay.
  * <p>
  * Never writes a player's name or UUID: tracked entities get an anonymous per-session label
@@ -61,10 +65,18 @@ public final class RadiationTelemetryModule implements ITelemetryModule {
                         + " Beyond it, new mobs only count in the aggregated counters (all_mobs).");
     }
 
-    /** Forgets the labels of the previous session. */
+    /**
+     * Forgets the labels of the previous session, then writes a {@code source present} event for each
+     * gas source already in the world (one manager per dimension, not a world scan).
+     */
     @Override
     public void onSessionStart(TelemetryContext context) {
         RadiationTelemetry.reset();
+        for (ServerLevel level : context.server().getAllLevels()) {
+            for (RadiationCloud cloud : RadiationGasManager.get(level).getSources()) {
+                GasTelemetry.onSourcePresent(level, cloud);
+            }
+        }
     }
 
     /** Frees the labels: the UUID -> label map must not outlive the session. */

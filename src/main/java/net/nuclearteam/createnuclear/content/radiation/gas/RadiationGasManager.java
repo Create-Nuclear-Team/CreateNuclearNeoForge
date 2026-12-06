@@ -14,8 +14,12 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.nuclearteam.createnuclear.CreateNuclear;
+import net.nuclearteam.createnuclear.content.radiation.telemetry.GasTelemetry;
+import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTelemetry;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -72,16 +76,36 @@ public class RadiationGasManager extends SavedData {
      * Only writes to disk when something changes: a repeated call with the same strength
      * (scheduled tick of {@link RadiationSourceBlock}) costs nothing.
      *
+     * Telemetry: {@code source added} for a new source, {@code strength changed} otherwise.
+     *
+     * @param level    level of the manager, only used to locate the telemetry subject
      * @param strength strength of the source, 0 = does not emit
      */
-    public void setSource(BlockPos pos, int strength) {
+    public void setSource(ServerLevel level, BlockPos pos, int strength) {
         // New source (strength 0 on creation) or different strength => needs saving
-        if (clouds.computeIfAbsent(pos.immutable(), RadiationCloud::new).setStrength(strength)) setDirty();
+        RadiationCloud cloud = clouds.get(pos);
+        boolean isNew = cloud == null;
+        if (isNew) {
+            cloud = new RadiationCloud(pos.immutable());
+            clouds.put(cloud.getOrigin(), cloud);
+        }
+        int before = cloud.getStrength();
+        if (!cloud.setStrength(strength)) return;
+        setDirty();
+        GasTelemetry.onStrengthChanged(level, pos, isNew, before, cloud.getStrength());
     }
 
-    /** Removes the source; its gas disappears from the map on the next update. */
-    public void removeSource(BlockPos pos) {
-        if (clouds.remove(pos) != null) setDirty();
+    /**
+     * Removes the source; its gas disappears from the map on the next update.
+     * Telemetry: {@code source removed {reason=block_removed}}.
+     *
+     * @param level level of the manager, only used to locate the telemetry subject
+     */
+    public void removeSource(ServerLevel level, BlockPos pos) {
+        RadiationCloud removed = clouds.remove(pos);
+        if (removed == null) return;
+        setDirty();
+        GasTelemetry.onSourceRemoved(level, pos, removed.getStrength(), "block_removed");
     }
 
     /**
@@ -91,6 +115,14 @@ public class RadiationGasManager extends SavedData {
      */
     public double getConcentration(BlockPos pos) {
         return concentrations.get(pos.asLong()); // fastutil default value: 0
+    }
+
+    /**
+     * Read-only view of the sources, for telemetry (snapshot at session start).
+     * Do not keep it: it follows later additions and removals.
+     */
+    public Collection<RadiationCloud> getSources() {
+        return Collections.unmodifiableCollection(clouds.values());
     }
 
     @SubscribeEvent
@@ -114,34 +146,48 @@ public class RadiationGasManager extends SavedData {
         // Modified in the loop, outside the fastForEach lambda (a lambda cannot modify a local variable)
         boolean changed = false;
 
+        // Telemetry: timings only measured while a session records the module (no nanoTime otherwise)
+        boolean recording = RadiationTelemetry.isRecording();
+        long start = recording ? System.nanoTime() : 0L;
+
         // Explicit iterator: allows removing a source while iterating (it.remove())
         Iterator<RadiationCloud> it = clouds.values().iterator();
         while (it.hasNext()) {
             RadiationCloud cloud = it.next();
             BlockPos origin = cloud.getOrigin();
+            RadiationCloud.Status before = cloud.getStatus();
 
             // Chunk of the source unloaded: cloud paused (nothing in the map), progress kept.
             // Prevents a neighbour that is still loaded from leaking gas out of a source that is no longer simulated.
-            if (!level.isLoaded(origin)) continue;
+            if (!level.isLoaded(origin)) {
+                cloud.pause(); // status only, for telemetry: the progress (reach) is untouched
+                GasTelemetry.onStatus(level, cloud, before);
+                continue;
+            }
 
             // Safety net: the block disappeared without going through onRemove (external edit, regenerated chunk...)
             // => ghost source, otherwise saved forever. WIP: replaced by RadiationEmitters (task 5).
             if (!(level.getBlockState(origin).getBlock() instanceof RadiationSourceBlock)) {
                 it.remove();
                 changed = true;
+                GasTelemetry.onSourceRemoved(level, origin, cloud.getStrength(), "block_missing");
                 continue;
             }
 
+            // Timed alone: cost of the BFS + merge of this cloud
+            long cloudStart = recording ? System.nanoTime() : 0L;
             int reachBefore = cloud.getReach();
             // mergeDouble: absent block => takes the value; already present => mode.combine(old, new)
             cloud.update(level).long2DoubleEntrySet().fastForEach(e -> next.mergeDouble(e.getLongKey(), e.getDoubleValue(), mode::combine));
             // Progress is part of the save: rewrite it while the cloud grows or shrinks
             changed |= cloud.getReach() != reachBefore;
+            if (recording) GasTelemetry.afterCloudUpdate(level, cloud, before, System.nanoTime() - cloudStart);
         }
 
         // Replace the map at once: a block no longer reached by any cloud disappears by itself
         concentrations = next;
         if (changed) setDirty();
+        if (recording) GasTelemetry.afterManagerUpdate(level, clouds.size(), concentrations, System.nanoTime() - start);
 
         if (DEBUG_PARTICLES) spawnDebugParticles(level);
     }

@@ -41,21 +41,21 @@ public class RadiationSourceBlock extends Block {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         if (level instanceof ServerLevel server) {
-            RadiationGasManager.get(server).setSource(pos, state.getValue(STRENGTH));
+            RadiationGasManager.get(server).setSource(server, pos, state.getValue(STRENGTH));
             server.scheduleTick(pos, this, REFRESH_TICKS);
         }
     }
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        RadiationGasManager.get(level).setSource(pos, state.getValue(STRENGTH));
+        RadiationGasManager.get(level).setSource(level, pos, state.getValue(STRENGTH));
         level.scheduleTick(pos, this, REFRESH_TICKS);
     }
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock()) && level instanceof ServerLevel server)
-            RadiationGasManager.get(server).removeSource(pos);
+            RadiationGasManager.get(server).removeSource(server, pos);
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
