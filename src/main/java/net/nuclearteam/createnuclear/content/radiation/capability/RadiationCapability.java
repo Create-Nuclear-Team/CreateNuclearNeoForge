@@ -26,6 +26,7 @@ import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
 import net.nuclearteam.createnuclear.api.radiation.IRadiationSource;
 import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
 import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
+import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTelemetry;
 import net.nuclearteam.createnuclear.foundation.utility.ConfigValueResolver;
 import net.nuclearteam.createnuclear.foundation.utility.InventoryHashUtil;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
@@ -129,12 +130,24 @@ public class RadiationCapability {
         }
 
         double contagionDose = cap.getContagionTicks() > 0 ? cap.getContagionDose() : 0;
+        double itemRadiation = cap.getRadiation();
+        double biomeRadiation = getRawBiomeRadiation(biomeKey);
+        double gasDose = getGasDose(entity, level);
 
-        double totalRaw = cap.getRadiation() + getRawBiomeRadiation(biomeKey) + contagionDose + getGasDose(entity, level);
+        double totalRaw = itemRadiation + biomeRadiation + contagionDose + gasDose;
         double resistance = getRadiationResistance(entity);
         double totalRadiation = totalRaw * (1.0 - resistance);
+        int amp = getAmplifier(totalRadiation); // computed once, shared by telemetry and the effect
 
-        applyEffects(entity, totalRadiation);
+        // Telemetry: one field read outside a session. The previous level is read from the current
+        // effect, before applyEffects replaces it.
+        if (RadiationTelemetry.isRecording()) {
+            MobEffectInstance current = entity.getEffect(CNEffects.RADIATION);
+            int previousAmp = current != null ? current.getAmplifier() : -1;
+            RadiationTelemetry.onExposure(entity, previousAmp, amp, new RadiationTelemetry.Dose(itemRadiation, biomeRadiation, contagionDose, gasDose, resistance, totalRadiation));
+        }
+
+        applyEffects(entity, amp);
     }
 
     private static double computeItemRadiation(Player player) {
@@ -204,7 +217,7 @@ public class RadiationCapability {
      * Radiation effect amplifier for a given radiation value, following the configured thresholds
      * ({@code radiation_level_1..3} and {@code amplifier_level_0..3}).
      * <p>
-     * Shared by {@link #applyEffects} and the debug command ({@code /cn radiationGas profile}),
+     * Shared by {@link #tickRadiation} (then {@link #applyEffects}) and the debug command ({@code /cn radiationGas profile}),
      * so both always agree.
      * <p>
      * Levels: above 0 -> {@code amplifier_level_0} (Radiation I); from {@code radiation_level_1} ->
@@ -226,9 +239,12 @@ public class RadiationCapability {
         return config.amplifierLevel3.get();
     }
 
-    private static void applyEffects(LivingEntity entity, double radiation) {
-        int amp = getAmplifier(radiation);
-
+    /**
+     * Applies, refreshes or removes the Radiation effect.
+     *
+     * @param amp amplifier from {@link #getAmplifier}, -1 to remove the effect
+     */
+    private static void applyEffects(LivingEntity entity, int amp) {
         if (amp < 0) {
             entity.removeEffect(CNEffects.RADIATION);
             return;

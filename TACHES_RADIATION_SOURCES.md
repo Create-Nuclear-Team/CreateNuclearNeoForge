@@ -76,6 +76,11 @@ Le prototype du commit `94c21e5` (`feat(radiation): add WIP radiation gas spread
 ### 3. Équilibrer l'effet de radiation
 
 - [ ] Ajouter un module de télémétrie pour les radiations : dose par source, par joueur, palier atteint, temps d'exposition.
+  - Module `radiation` créé dans `content/radiation/telemetry/` (catégories `exposure` et `gas`), sur le modèle du réacteur.
+  - Suivi « intelligent » : détail par entité (libellé anonyme `player_1`, `mob_1`, propre à la session) tant que le nombre d'entités suivies reste petit ; au-delà, seulement des compteurs agrégés (ticks passés à chaque niveau).
+  - Limites séparées `detail_limit_players` / `detail_limit_mobs` : au premier test, 10 chauves-souris avaient pris toutes les places et le joueur n'était jamais suivi.
+- [ ] **Constat du premier test : la contagion s'auto-entretient dans un groupe de mobs.** Une entité irradiée contamine ses voisines (dose 15 pendant 300 ticks, `RadiationEffect.onContaminate`) ; un groupe de chauves-souris proche d'une source restait en Radiation II par contagion mutuelle (contagion 15, gaz 0,7 à 7), et le joueur à côté passait en Radiation II surtout par contagion (dose de gaz 0,28). À trancher : contagion seulement à partir d'un certain niveau, dose plus faible que celle reçue, ou pas de contagion pour une contagion.
+  - Confirmé au deuxième test (session de 484 ticks, une source de force 15) : ~50 mobs irradiés en moyenne (`ticks_radiation_2=24420` pour `all_mobs`), presque tous avec `contagion=15`. Le joueur est resté en Radiation II loin de la source (gaz 1,8, contagion 15). La contagion rend Radiation IV atteignable avec une seule source (gaz 37 + contagion 15 = 52 > 50) : 7 ticks-mob en IV.
 - [ ] Régler `CURVE`, `MAX_DOSE`, `FALLOFF` et la vitesse d'expansion à partir des mesures en jeu.
 - [ ] Exposer les valeurs d'équilibrage dans `CRadiation` (config serveur) plutôt qu'en constantes.
   - `CURVE`, `FALLOFF` et `RANGE_PER_STRENGTH` sont regroupés dès la fin de la tâche 1 dans l'enum `GasTuning` (réglages dev dans le code, pas de fichier de config) : un préréglage par constante, `ACTIVE` désigne celui utilisé. Ce qui doit être réglable par les admins de serveur passera en config ici.

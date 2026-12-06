@@ -172,6 +172,7 @@ Each module automatically gets two categories on top of its own:
 | Module | Categories | Records |
 |---|---|---|
 | `environment` | `server`, `players` | Mod, Minecraft and NeoForge versions, mod list, dedicated or integrated server, **number** of players. Metrics: `mspt`, `tps`, `memory_used_mb`, `players`, `loaded_chunks`. Invariant: `tick_over_budget`. |
+| `radiation` | `exposure`, `gas` | Radiation level changes on entities, with the dose breakdown (items, biome, contagion, gas, resistance). Metrics: `ticks_radiation_N` and `gas_dose` aggregated on `all_players` and `all_mobs`; per tracked entity (`player_1`, `mob_1`…, up to `detail_limit_players` / `detail_limit_mobs`): ticks per level, `dose`, breakdown. |
 | `reactor` | `assembly`, `state`, `output`, `fuel`, `heat` | Assembly, controller and I/O removal, `canRun`, `ACTIVE`, danger, fuel cycle, output speeds, heat. Metrics per controller (`heat`, `running`, `output_speed_max`…). Invariants: `output_spinning_while_stopped`, `output_spinning_while_disassembled`, `io_missing_output`, `orphan_output_spinning`. |
 
 ## 5. Extending the system
@@ -334,6 +335,7 @@ The rule: **never pass personal data to telemetry.** The `PrivacyFilter` is only
 | Dedicated or integrated server, **number** of connected players | World name, seed |
 | MSPT, memory used by the game | OS, architecture, CPU, the machine's memory |
 | Java version, **only** if `include_java_version = true` (off by default) | Absolute paths, OS user or machine name |
+| An anonymous label valid for **one session** (`player_1`, `radiation` module); the UUID → label map stays in memory | The same label reused across sessions, or the map written anywhere |
 
 On top of these rules, the `PrivacyFilter` cleans every event:
 - a `Player` becomes `<player>`;
