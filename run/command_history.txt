@@ -1,12 +1,3 @@
-/time set day
-/effect clear
-/effect give Dev createnuclear:radiation
-/effect give Dev createnuclear:radiation 300 255
-/kjs
-/kjs eval 12+12
-/weather clear
-/time set day
-/cn telemetry status
 /cn telemetry start
 /cn telemetry status
 /cn telemetry stop
@@ -98,4 +89,13 @@
 /cn telemetry stop
 /cn telemetry level radiation gas info
 /cn telemetry start 120 radiation
+/cn telemetry stop
+/cn telemetry start 3000 radiation
+/weather clear
+/cn telemetry stop
+/execute as @e[nbt={active_effects:[{id:"createnuclear:radiation"}]}] run say irradiated
+/cn telemetry start 200 radiation
+/summon zombie ~ ~ ~ {Invulnerable:1b,PersistenceRequired:1b}
+/cn telemetry stop
+/cn telemetry start 300 radiation
 /cn telemetry stop

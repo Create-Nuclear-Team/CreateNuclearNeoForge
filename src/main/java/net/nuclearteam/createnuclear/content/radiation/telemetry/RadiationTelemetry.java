@@ -9,9 +9,7 @@ import net.nuclearteam.createnuclear.foundation.telemetry.api.TelemetryLevel;
 import net.nuclearteam.createnuclear.foundation.telemetry.metrics.MetricSet;
 
 import javax.annotation.Nullable;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 /**
  * Exposure side of the {@value RadiationTelemetryModule#ID} module, called by
@@ -25,10 +23,15 @@ import java.util.UUID;
  *       players and {@code detail_limit_mobs} mobs: an anonymous label ({@code player_1}, {@code mob_3}),
  *       its own ticks per level, its dose breakdown and its level changes at INFO. Separate limits, so a
  *       group of mobs can never take the players' slots.</li>
+ *   <li><b>protected entities</b> ({@code isInvulnerable}, not {@code isAffectedByPotions}): counted in
+ *       {@code ticks_invulnerable} / {@code ticks_not_affected_by_potions}, and reported once per session
+ *       by {@code protected entity irradiated}, whatever the detail limits.</li>
  * </ul>
  * Privacy: a label is only valid for one session. The UUID -> label map stays in memory and is never
  * written; the entity itself is passed to the event so the {@code PrivacyFilter} reduces it to
  * {@code <player>} or its type id.
+ * <p>
+ * Each exposure tick is also passed to {@link ContagionTelemetry} (contagion chain and episode end).
  * <p>
  * State is reset by the module at session start and stop. Server thread only.
  */
@@ -37,6 +40,9 @@ public final class RadiationTelemetry {
     static final Subject ALL_PLAYERS = Subject.of("all_players");
     /** Aggregated counters of every mob. */
     static final Subject ALL_MOBS = Subject.of("all_mobs");
+
+    /** Protected entities already reported this session (one event each); memory only, never written. */
+    private static final Set<UUID> protectedReported = new HashSet<>();
 
     /** Amplifiers go up to 10 in the config, i.e. Radiation XI; higher values share the last counter. */
     private static final int MAX_LEVEL = 11;
@@ -87,6 +93,8 @@ public final class RadiationTelemetry {
         mobCount = 0;
         playerLimitReached = false;
         mobLimitReached = false;
+        protectedReported.clear();
+        ContagionTelemetry.reset();
     }
 
     /**
@@ -109,6 +117,8 @@ public final class RadiationTelemetry {
         }
 
         String label = labelFor(entity, player, amp);
+        ContagionTelemetry.afterExposure(entity, dose, label);
+        if (amp >= 0) recordProtection(entity, player, label, amp);
         if (label != null && amp >= 0) {
             MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, Subject.of(label));
             m.inc(ticksAtLevel(amp));
@@ -135,9 +145,73 @@ public final class RadiationTelemetry {
                     .attr("biome", dose.biome())
                     .attr("contagion", dose.contagion())
                     .attr("gas", dose.gas())
-                    .attr("resistance", dose.resistance())
+                    .attr("resistance", dose.resistance());
+            withProtection(event, "", entity)
                     .emit();
         }
+    }
+
+    /**
+     * Counts the irradiated ticks of an entity that may never die from radiation, and reports it once per
+     * session: such an entity can stay a contagion carrier forever.
+     * <ul>
+     *   <li>{@code invulnerable}: {@link LivingEntity#isInvulnerable()} (NBT {@code Invulnerable}, NPCs of
+     *       other mods...): radiation damage never applies;</li>
+     *   <li>{@code affected_by_potions=false}: see {@link #notAffectedByPotions} (armor stands...).</li>
+     * </ul>
+     * Not excluded from radiation: only observed, to measure how often it happens.
+     */
+    private static void recordProtection(LivingEntity entity, boolean player, @Nullable String label, int amp) {
+        boolean invulnerable = entity.isInvulnerable();
+        boolean notAffectedByPotions = notAffectedByPotions(entity);
+        if (!invulnerable && !notAffectedByPotions) return;
+
+        MetricSet all = Telemetry.metrics(RadiationTelemetryModule.ID, player ? ALL_PLAYERS : ALL_MOBS);
+        if (invulnerable) all.inc("ticks_invulnerable");
+        if (notAffectedByPotions) all.inc("ticks_not_affected_by_potions");
+
+        // Once per entity and per session, even beyond the detail limits: the prime suspect of a contagion loop
+        if (!protectedReported.add(entity.getUUID())) return;
+        EventBuilder event = Telemetry.info(RadiationCategory.EXPOSURE)
+                .atBlock("exposure", entity.level(), entity.blockPosition())
+                .msg("protected entity irradiated");
+        if (label != null) event.attr("entity", label);
+        event.attr("type", entity)
+                // Display level: 1 = Radiation I...
+                .attr("level", amp + 1);
+        withProtection(event, "", entity).emit();
+    }
+
+    /**
+     * Adds the protection state of an entity to an event, only when it differs from the default:
+     * {@code <prefix>invulnerable=true} and {@code <prefix>affected_by_potions=false}.
+     *
+     * @param prefix prefix of the attribute names, e.g. {@code carrier_} for the carrier of a contagion
+     * @return the same event, for chaining
+     */
+    static EventBuilder withProtection(EventBuilder event, String prefix, LivingEntity entity) {
+        if (entity.isInvulnerable()) event.attr(prefix + "invulnerable", true);
+        if (notAffectedByPotions(entity)) event.attr(prefix + "affected_by_potions", false);
+        return event;
+    }
+
+    /**
+     * {@link LivingEntity#isAffectedByPotions()} is also {@code false} while an entity is dying (death
+     * animation, about 20 ticks during which it still ticks): only a living entity counts as protected.
+     */
+    private static boolean notAffectedByPotions(LivingEntity entity) {
+        return !entity.isDeadOrDying() && !entity.isAffectedByPotions();
+    }
+
+    /**
+     * Label of an entity reached by a contagion, assigned now if it has none and the limit of its kind
+     * allows it: the contagion irradiates it at its next tick anyway.
+     *
+     * @return the label, or {@code null} if the entity is only counted in the aggregated counters
+     */
+    @Nullable
+    static String labelOf(LivingEntity entity) {
+        return labelFor(entity, entity instanceof Player, 0);
     }
 
     /**
@@ -167,10 +241,10 @@ public final class RadiationTelemetry {
 
         label = player ? "player_" + (++playerCount) : "mob_" + (++mobCount);
         labels.put(entity.getUUID(), label);
-        Telemetry.info(RadiationCategory.EXPOSURE)
+        withProtection(Telemetry.info(RadiationCategory.EXPOSURE)
                 .msg("tracking started")
                 .attr("entity", label)
-                .attr("type", entity)
+                .attr("type", entity), "", entity)
                 .emit();
         return label;
     }

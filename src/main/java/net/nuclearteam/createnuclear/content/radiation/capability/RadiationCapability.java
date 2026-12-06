@@ -25,13 +25,16 @@ import net.nuclearteam.createnuclear.*;
 import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
 import net.nuclearteam.createnuclear.api.radiation.IRadiationSource;
 import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
+import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
+import net.nuclearteam.createnuclear.content.radiation.telemetry.ContagionTelemetry;
 import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTelemetry;
 import net.nuclearteam.createnuclear.foundation.utility.ConfigValueResolver;
 import net.nuclearteam.createnuclear.foundation.utility.InventoryHashUtil;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
 
+import javax.annotation.Nullable;
 import java.util.*;
 
 @EventBusSubscriber(modid = CreateNuclear.MOD_ID)
@@ -92,9 +95,37 @@ public class RadiationCapability {
         }
     }
 
-    public static void applyContagion(LivingEntity entity, double doseValue, int durationTicks) {
-        RadiationCapability cap = entity.getData(CNAttachmentTypes.RADIATION);
-        cap.setContagionDose(doseValue);
+    /**
+     * Contagion from a block or fluid source (uranium fluid, campfire, fan, pipe leak).
+     * Replaces any active contagion: dose and duration are not added up.
+     */
+    public static void applyContagion(LivingEntity target, double dose, int durationTicks, ContagionOrigin origin) {
+        applyContagion(target, dose, durationTicks, origin, null);
+    }
+
+    /**
+     * Contagion passed on by an irradiated entity ({@code RadiationEffect}).
+     * Replaces any active contagion: dose and duration are not added up.
+     *
+     * @param carrier the irradiated entity passing it on
+     */
+    public static void applyContagion(LivingEntity target, double dose, int durationTicks, LivingEntity carrier) {
+        applyContagion(target, dose, durationTicks, ContagionOrigin.ENTITY, carrier);
+    }
+
+    private static void applyContagion(LivingEntity target, double dose, int durationTicks, ContagionOrigin origin, @Nullable LivingEntity carrier) {
+        // Same guard as tickRadiation, before getData: an entity that cannot be irradiated would keep the
+        // contagion unused and frozen (its ticks only run down in tickRadiation), then receive it later
+        // (armor removed, blacklist changed).
+        if (!canBeIrradiated(target)) return;
+
+        RadiationCapability cap = target.getData(CNAttachmentTypes.RADIATION);
+        // Telemetry, server side only: the fan and the campfire also run on the client.
+        // Read before overwriting, to tell a new contagion from a refresh.
+        if (!target.level().isClientSide && RadiationTelemetry.isRecording()) {
+            ContagionTelemetry.onContagion(target, carrier, origin, dose, durationTicks, cap.getContagionTicks() > 0);
+        }
+        cap.setContagionDose(dose);
         cap.setContagionTicks(durationTicks);
     }
 
@@ -198,8 +229,12 @@ public class RadiationCapability {
         List<? extends String> source = CNConfigs.server().radiation.configuredLists.getEntityBlackList();
         if (source != cachedBlacklistSource) {
             Set<EntityType<?>> resolved = new HashSet<>();
-            ConfigValueResolver.loadValuesInSet(source, resolved,
-                    entry -> BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.tryParse(entry)));
+            // getOptional, not get: the entity type registry is defaulted, so get() returns minecraft:pig for
+            // an unknown id. A typo would silently blacklist pigs instead of being logged by the resolver.
+            ConfigValueResolver.loadValuesInSet(source, resolved, entry -> {
+                ResourceLocation id = ResourceLocation.tryParse(entry);
+                return id == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+            });
             cachedBlacklist = resolved;
             cachedBlacklistSource = source;
         }

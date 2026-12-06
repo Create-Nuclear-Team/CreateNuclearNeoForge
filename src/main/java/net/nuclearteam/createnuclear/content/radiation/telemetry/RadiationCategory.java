@@ -16,7 +16,9 @@ public enum RadiationCategory implements TelemetryCategory {
     /** Radiation level changes on entities, with the dose breakdown. Never a player's name or UUID. */
     EXPOSURE(TelemetryLevel.INFO, "Radiation level changes on entities, with the dose breakdown (never player names)."),
     /** Gas sources added, removed or changed; cloud details at DEBUG. */
-    GAS(TelemetryLevel.INFO, "Gas sources added, removed or changed; cloud details (DEBUG).");
+    GAS(TelemetryLevel.INFO, "Gas sources added, removed or changed; cloud details (DEBUG)."),
+    /** Contagion episodes started and ended (origin, carrier, chain); refreshes are only counted. */
+    CONTAGION(TelemetryLevel.INFO, "Contagion episodes started and ended (origin, carrier, chain); refreshes are only counted.");
 
     private final TelemetryLevel defaultLevel;
     private final String description;

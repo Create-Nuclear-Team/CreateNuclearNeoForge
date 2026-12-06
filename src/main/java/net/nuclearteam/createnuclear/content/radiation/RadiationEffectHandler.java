@@ -19,7 +19,7 @@ public class RadiationEffectHandler implements OpenPipeEffectHandler {
         List<LivingEntity> entities = level.getEntitiesOfClass(LivingEntity.class, area, LivingEntity::isAffectedByPotions);
         for (LivingEntity entity : entities) {
             if (!RadiationCapability.canBeIrradiated(entity)) continue;
-            RadiationCapability.applyContagion(entity, PIPE_LEAK_DOSE, 20);
+            RadiationCapability.applyContagion(entity, PIPE_LEAK_DOSE, 20, ContagionOrigin.PIPE_LEAK);
         }
     }
 }
