@@ -1,13 +1,3 @@
-/cn telemetry start
-/cn telemetry status
-/cn telemetry stop
-/cn telemetry modules
-/cn telemetry stop
-/cn telemetry stats
-/cn telemetry stats reactor
-/cn telemetry status
-/cn telemetry start
-/cn telemetry stats reactor
 /cn telemetry stop
 /cn telemetry start
 /cn telemetry stats reactor
@@ -99,3 +89,13 @@
 /cn telemetry stop
 /cn telemetry start 300 radiation
 /cn telemetry stop
+/cn radiationGas profile
+/cn radiationInfo
+/cn radiationInfo Dev
+/cn radiationGas ~ ~ ~
+/cn radiationGas profile 15
+/cn radiationGas profile 10
+/weather clear
+/time set day
+/cn radiationInfo
+/cn radiationInfo Dev

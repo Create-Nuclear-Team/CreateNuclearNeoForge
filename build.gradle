@@ -196,6 +196,7 @@ repositories {
     maven {
         name "Krystals Maven"
         url "https://krystalsmaven.oreostack.uk/releases" // TFMG
+        content { includeGroup "com.drmangotea" }
     }
     maven {
         name = "Latvian Maven"
