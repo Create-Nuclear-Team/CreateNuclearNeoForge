@@ -369,6 +369,7 @@
   "item.createnuclear.orange_cloth": "Orange Cloth",
   "item.createnuclear.pink_cloth": "Pink Cloth",
   "item.createnuclear.purple_cloth": "Purple Cloth",
+  "item.createnuclear.radiation_shielding_upgrade_smithing_template": "Radiation Smithing Template",
   "item.createnuclear.raw_lead": "Raw Lead",
   "item.createnuclear.raw_thorium": "Raw Thorium",
   "item.createnuclear.raw_uranium": "Raw Uranium",
@@ -384,6 +385,10 @@
   "item.createnuclear.reactor_blueprint_item.tooltip.summary": "It allows you to configure your own pattern.",
   "item.createnuclear.red_cloth": "Red Cloth",
   "item.createnuclear.reinforced_glass_bottle": "Reinforced Glass Bottle",
+  "item.createnuclear.smithing_template.radiation_shielding_upgrade.additions_slot_description": "Add Lead Ingot",
+  "item.createnuclear.smithing_template.radiation_shielding_upgrade.applies_to": "Armor",
+  "item.createnuclear.smithing_template.radiation_shielding_upgrade.base_slot_description": "Add any armor piece",
+  "item.createnuclear.smithing_template.radiation_shielding_upgrade.ingredients": "Lead Ingot",
   "item.createnuclear.steel_ingot": "Steel Ingot",
   "item.createnuclear.steel_nugget": "Steel Nugget",
   "item.createnuclear.thorium_bucket": "Thorium Bucket",
@@ -439,5 +444,6 @@
   "tag.item.createnuclear.fuel": "Fuel",
   "tag.item.minecraft.all.campfires": "All Campfires",
   "tag.item.minecraft.campfires": "Campfires",
-  "tag.item.trinkets.head.face": "Head Face"
+  "tag.item.trinkets.head.face": "Head Face",
+  "upgrade.createnuclear.radiation_shielding_upgrade": "Radiation Upgrade"
 }

@@ -1,0 +1,9 @@
+{
+  "type": "createnuclear:radiation_shielding",
+  "addition": {
+    "tag": "c:ingots/lead"
+  },
+  "template": {
+    "item": "createnuclear:radiation_shielding_upgrade_smithing_template"
+  }
+}

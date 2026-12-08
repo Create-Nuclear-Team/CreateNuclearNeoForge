@@ -3,7 +3,10 @@ package net.nuclearteam.createnuclear;
 import com.tterrag.registrate.util.entry.EntityEntry;
 import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.entries.LootItem;
+import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.CNModelLayers;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cat.IrradiatedCat;
@@ -84,6 +87,10 @@ public class CNEntityType {
 
     public static final EntityEntry<IrradiatedDragon> IRRADIATED_DRAGON = CreateNuclear.REGISTRATE
         .<IrradiatedDragon>entity("irradiated_dragon", IrradiatedDragon::new, MobCategory.MONSTER)
+        // Always drops the radiation shielding upgrade template.
+        .loot((tb, e) -> tb.add(e, LootTable.lootTable().withPool(LootPool.lootPool()
+            .setRolls(ConstantValue.exactly(1))
+            .add(LootItem.lootTableItem(CNItems.RADIATION_SHIELDING_UPGRADE_SMITHING_TEMPLATE.get())))))
         .tag(CNEntityTags.IRRADIATED_IMMUNE.tag)
         .properties(p -> p.sized(6.0f, 5.0f).fireImmune().clientTrackingRange(10))
         .lang("Irradiated Dragon")

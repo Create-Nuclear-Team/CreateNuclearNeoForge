@@ -19,6 +19,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.SmithingTemplateItem;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.common.Tags;
@@ -31,6 +32,8 @@ import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorI
 import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorItem.Leggings;
 import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorItem.Boot;
 import net.nuclearteam.createnuclear.content.equipment.armor.CNArmorMaterials;
+import net.nuclearteam.createnuclear.content.equipment.armor.shielding.RadiationShielding;
+import net.nuclearteam.createnuclear.content.equipment.armor.shielding.RadiationShieldingRecipe;
 import net.nuclearteam.createnuclear.foundation.data.recipe.CNMaterialTags;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import net.nuclearteam.createnuclear.content.equipment.cloth.ClothItem;
@@ -328,6 +331,27 @@ public class CNItems {
         .lang("Irradiated End Crystal")
         // Hand-written model: assets/createnuclear/models/item/irradiated_end_crystal.json
         .model((c, p) -> {})
+        .register();
+
+    /** Dropped by the irradiated dragon: makes any armor piece resist radiation (see {@link RadiationShielding}). */
+    public static final ItemEntry<SmithingTemplateItem> RADIATION_SHIELDING_UPGRADE_SMITHING_TEMPLATE = CreateNuclear.REGISTRATE
+        .item(RadiationShielding.TEMPLATE_ID, p -> RadiationShielding.createTemplate())
+        .lang("Radiation Smithing Template")
+        .recipe((c, p) -> {
+            // Template + any armor piece + lead ingot -> the same piece, radiation shielded.
+            p.accept(CreateNuclear.asResource("radiation_shielding_upgrade"),
+                new RadiationShieldingRecipe(Ingredient.of(c.get()), Ingredient.of(CNMaterialTags.LEAD.ingots())), null);
+            // Duplication, like the netherite upgrade: 7 lead ingots + enriched yellowcake + template -> 2 templates.
+            ShapedRecipeBuilder.shaped(RecipeCategory.MISC, c.get(), 2)
+                .define('L', CNMaterialTags.LEAD.ingots())
+                .define('T', c.get())
+                .define('E', CNItems.ENRICHED_YELLOWCAKE.get())
+                .pattern("LTL")
+                .pattern("LEL")
+                .pattern("LLL")
+                .unlockedBy("has_" + c.getName(), RegistrateRecipeProvider.has(c.get()))
+                .save(p, CreateNuclear.asResource(c.getName() + "_duplication"));
+        })
         .register();
 
     public static final ItemEntry<ReactorBluePrintItem> REACTOR_BLUEPRINT = CreateNuclear.REGISTRATE

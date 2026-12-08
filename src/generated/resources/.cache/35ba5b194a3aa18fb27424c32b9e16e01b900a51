@@ -1,4 +1,4 @@
-// 1.21.1	2026-10-10T14:13:23.4838066	Registrate Provider for createnuclear [Registries, Data Maps, Recipes, Advancements, Loot Tables, Tags (blocks), Tags (enchantments), Tags (items), Tags (fluids), Tags (entity_types), generic_server_provider, Blockstates, Item models, Lang (en_us/en_ud), generic_client_provider]
+// 1.21.1	2026-12-08T16:04:58.0997718	Registrate Provider for createnuclear [Registries, Data Maps, Recipes, Advancements, Loot Tables, Tags (blocks), Tags (enchantments), Tags (items), Tags (fluids), Tags (entity_types), generic_server_provider, Blockstates, Item models, Lang (en_us/en_ud), generic_client_provider]
 0b2c76c9cff305eacfdfb57c4b703f94ca6dc903 assets/createnuclear/blockstates/autunite.json
 5d06bc544bcbeb7443178d66955bb5101cf696da assets/createnuclear/blockstates/autunite_pillar.json
 5b375444ac5057e63776f4991589c57824574b4a assets/createnuclear/blockstates/cut_autunite.json
@@ -48,8 +48,8 @@ b9c915389ea6cf8338d20c48e908591f8baa2108 assets/createnuclear/blockstates/small_
 643a4d44b491a84d0d26e1a8944dffc40e83ce14 assets/createnuclear/blockstates/thorium_ore.json
 de2884054a21315d8b167f64b206be331d388420 assets/createnuclear/blockstates/uranium.json
 4557f548df100ae1d05e3b5711797225f6a39673 assets/createnuclear/blockstates/uranium_ore.json
-02be24eb6126f2e1f57e46e798da18ecdeb266a4 assets/createnuclear/lang/en_ud.json
-6a0151325e2a8e604e82fac66477cba07c62c563 assets/createnuclear/lang/en_us.json
+827bd084701d7462b66a1f0d6dec6e8606b4c023 assets/createnuclear/lang/en_ud.json
+8da965f8d3a1c232bef94ffe6111e7ab59f56650 assets/createnuclear/lang/en_us.json
 a8495d2cd5e38213683becaf1c84b2852f8b06f5 assets/createnuclear/models/block/autunite_natural_0.json
 29394a22ee8655dc22ea51563411505fbcfd2dab assets/createnuclear/models/block/autunite_natural_1.json
 9e4f83de1ca7a9ab5363f43fc7c3f7f4ec6164d5 assets/createnuclear/models/block/autunite_natural_2.json
@@ -239,6 +239,7 @@ cfc8b9126dc3fe3b993c5e6201533aecc07989c3 assets/createnuclear/models/item/orange
 d3459552745c002eb95585853ddec7b638b4c11f assets/createnuclear/models/item/polished_cut_autunite_stairs.json
 b6c3a22d368bd0796b004ac27b8e453a16e7d14c assets/createnuclear/models/item/polished_cut_autunite_wall.json
 3171211192a2b92005177fd1ee2ce7fbe2592b52 assets/createnuclear/models/item/purple_cloth.json
+c4daf6531e47d62b6da13e56d8532c368c0f51c2 assets/createnuclear/models/item/radiation_shielding_upgrade_smithing_template.json
 7da7ddaac39353657166badddc16fe9eb79f1a27 assets/createnuclear/models/item/raw_lead.json
 ba58a4c086d8937d6703795a9d80435c2d450e35 assets/createnuclear/models/item/raw_lead_block.json
 58c3279f0d6dfe7b88f5a85bfce6c1d683bbe2b4 assets/createnuclear/models/item/raw_thorium.json
@@ -417,6 +418,7 @@ f3eb1e16f772ba433bbb6f87f4db3a35e82102ee data/createnuclear/advancement/recipes/
 92f6a4abe3553b8c5958650d750f65907963015b data/createnuclear/advancement/recipes/misc/crafting/steel_nugget_from_decompacting.json
 2a7ad538107f56b60156b505f099c3715bdfdad0 data/createnuclear/advancement/recipes/misc/crafting/thorium_ingot_from_decompacting.json
 ea56735d3034daaed5975ddfe92239458e335bff data/createnuclear/advancement/recipes/misc/crafting/thorium_nugget_from_decompacting.json
+1463a921da508302dfc4b423e30c444a39469fa4 data/createnuclear/advancement/recipes/misc/radiation_shielding_upgrade_smithing_template_duplication.json
 e13e61b6ef24889f1d3d7948892b3e9e3799aa4f data/createnuclear/advancement/recipes/misc/shapeless/reactor_blueprint_item_clear.json
 a021646becb7b6411eddd86644e5b17c8365582c data/createnuclear/loot_table/blocks/autunite.json
 62b7087350b0a9af9007b848c7f619a730e90693 data/createnuclear/loot_table/blocks/autunite_pillar.json
@@ -467,6 +469,7 @@ dbcee16408e6631009a004edf424bfddc304c640 data/createnuclear/loot_table/blocks/ur
 fba1a7bdb0835c034aa5ef52ebf589123d41b33e data/createnuclear/loot_table/entities/irradiated_cat.json
 2d8f5d7d7babd2b02ae836846e62daabf84de427 data/createnuclear/loot_table/entities/irradiated_chicken.json
 900719d49cec9385da31bb392649c65f4297288c data/createnuclear/loot_table/entities/irradiated_cow.json
+020086f9b4a3276627de615234db871e1ecae934 data/createnuclear/loot_table/entities/irradiated_dragon.json
 f91f43a39c80f583f878ea1a0d944798c05f2388 data/createnuclear/loot_table/entities/irradiated_wolf.json
 ef428465f5d04edfb67c7357bef7936e93800cb0 data/createnuclear/recipe/autunite_from_stone_types_autunite_stonecutting.json
 5988520980fc9ae12384874425e01110816ea779 data/createnuclear/recipe/autunite_pillar_from_stone_types_autunite_stonecutting.json
@@ -517,6 +520,8 @@ e1c81dea36b60f800b9d15deb9da1d436d9e9933 data/createnuclear/recipe/cut_autunite_
 a76add5403acbcdda599a3a3a2d7b974578314a8 data/createnuclear/recipe/polished_cut_autunite_stairs_from_stone_types_autunite_stonecutting.json
 660c01c1c4cf5d680308d582431efb5d489924df data/createnuclear/recipe/polished_cut_autunite_wall.json
 b00d1cbc32c57359488d671a9194eb0bb2d52bf3 data/createnuclear/recipe/polished_cut_autunite_wall_from_stone_types_autunite_stonecutting.json
+b4914f8bfe763e6e1973cdaff65c28d098096e41 data/createnuclear/recipe/radiation_shielding_upgrade.json
+47cd1691e898f2e39748e31ed523a55db8d869d6 data/createnuclear/recipe/radiation_shielding_upgrade_smithing_template_duplication.json
 7fff6e4bad0601b7d9a48d129ff53b6e0abc96fa data/createnuclear/recipe/shapeless/cloth/black_cloth.json
 f8c4cd2e4ff4c62135803ee3c4c51d1e82fdd203 data/createnuclear/recipe/shapeless/cloth/blue_cloth.json
 b05b6537a3bc762ac6da93d6f33108c828c556d8 data/createnuclear/recipe/shapeless/cloth/brown_cloth.json
@@ -609,7 +614,7 @@ fdace7ee58d9860d4549876326a44645f9df2a10 data/createnuclear/recipe/smithing/defa
 a7d4278d8a39649c8b658ad2f3f1d092cb012bdf data/createnuclear/tags/block/enriching_fire_base_blocks.json
 509b5baa813ae0dc3345fd97754e4088132359ec data/createnuclear/tags/block/fan_processing_catalysts/enriched.json
 bc8701774f57ab000a8f0f1d390702175a6cdbb8 data/createnuclear/tags/block/fan_processing_catalysts/snow_powder.json
-ccbc67cba973a8e1e43d0166ddfa5645f6a82aea data/createnuclear/tags/entity_type/irradiated_immune.json
+deaa38a7f1d8c9037e507b45913b4b685330ce60 data/createnuclear/tags/entity_type/irradiated_immune.json
 410aa6d101788f25baa176741887c6f314006f29 data/createnuclear/tags/fluid/nitrogen.json
 dd07a117bf2a657aba3d776ee718829150a1c0af data/createnuclear/tags/fluid/thorium.json
 bfd5a561b60a7d59d7f7c248ec75e3571a0f2fed data/createnuclear/tags/fluid/uranium.json

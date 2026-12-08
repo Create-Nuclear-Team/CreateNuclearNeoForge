@@ -1,9 +1,3 @@
-/time set day
-/effect give Dev createnuclear:iodine infinite 255 true
-/give Dev minecraft:debug_stick
-/time set day
-/gamerule spawnChunkRadius 0
-/gamerule spawnRadius 0
 /effect clear
 /gamerule spawnRadius 0
 /gamerule spawnChunkRadius 0
@@ -91,3 +85,9 @@
 /summon createnuclear:nuclear_explosion
 /summon createnuclear:nuclear_explosion ~ ~ ~
 /time set day
+/gamemode survival
+/gamemode creative
+/gamemode survival
+/gamemode creative
+/summon createnuclear:irradiated_dragon ~ ~ ~ {NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b}
+/kill @e[type=createnuclear:irradiated_dragon]
