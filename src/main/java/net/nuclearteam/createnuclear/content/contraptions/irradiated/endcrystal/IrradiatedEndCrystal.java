@@ -67,7 +67,7 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
 
     /** Ticks since the summoning sequence started, -1 when idle. */
     private int summonTicks = -1;
-    /** Center of the exit portal targeted by the summoning sequence. */
+    /** Center of the exit portal; the beam aims at {@link IrradiatedDragonSummoning#getSummonPoint} above it. */
     @Nullable
     private BlockPos summonCenter;
     /** The leader crystal of a sequence is the one that summons the dragon. */
@@ -116,7 +116,7 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
             triggerAnim(CONTROLLER, ANIM_ACTIVATE);
             level.playSound(null, getX(), getY(), getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 2.0f, 0.6f);
         } else if (summonTicks == BEAM_TICK && summonCenter != null) {
-            setBeamTarget(summonCenter);
+            setBeamTarget(IrradiatedDragonSummoning.getSummonPoint(summonCenter));
             level.playSound(null, getX(), getY(), getZ(), SoundEvents.END_PORTAL_FRAME_FILL, SoundSource.HOSTILE, 2.0f, 0.5f);
         } else if (summonTicks == ACTIVATE_LENGTH) {
             setBeamTarget(null);

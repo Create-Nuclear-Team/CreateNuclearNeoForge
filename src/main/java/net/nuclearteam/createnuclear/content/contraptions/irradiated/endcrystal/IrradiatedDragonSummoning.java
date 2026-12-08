@@ -2,16 +2,23 @@ package net.nuclearteam.createnuclear.content.contraptions.irradiated.endcrystal
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.dimension.end.EndDragonFight;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.EndPodiumFeature;
 import net.minecraft.world.phys.AABB;
-import net.nuclearteam.createnuclear.CreateNuclear;
+import net.minecraft.world.phys.Vec3;
+import net.nuclearteam.createnuclear.CNEntityType;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.dragon.IrradiatedDragon;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -39,6 +46,12 @@ public final class IrradiatedDragonSummoning {
     private static final int RIM_DISTANCE = 3;
     /** Radius around the portal in which vanilla crystals with a beam mean a vanilla respawn is running. */
     private static final double VANILLA_SEQUENCE_RADIUS = 64;
+    /** Height above the portal center at which the dragon appears (portal at ~Y 65, so ~Y 115, above the obsidian pillars). */
+    private static final int SPAWN_HEIGHT = 50;
+    /** Distances from the portal center tried for the landing spot, in order. */
+    private static final int[] LANDING_RADII = {18, 14, 10};
+    private static final int LANDING_ANGLES = 8;
+    private static final int MAX_LANDING_HEIGHT_DIFF = 6;
 
     private IrradiatedDragonSummoning() {}
 
@@ -109,27 +122,64 @@ public final class IrradiatedDragonSummoning {
     /** Called by the leader crystal once the 4 crystals have shattered. */
     static void onSequenceFinished(ServerLevel level, BlockPos center) {
         level.playSound(null, center, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 5.0f, 0.6f);
-        spawnIrradiatedDragon(level, center.above(4));
+        if (isIrradiatedDragonAlive(level))
+            return;
+        spawnIrradiatedDragon(level, center);
     }
 
-    // =============================================================================================
-    // TODO(irradiated-dragon): hook points for the irradiated dragon entity, which does not exist yet.
-    // =============================================================================================
-
-    /** TODO(irradiated-dragon): return true when an irradiated dragon is alive in this level. */
     private static boolean isIrradiatedDragonAlive(ServerLevel level) {
-        return false;
+        return !level.getEntities(CNEntityType.IRRADIATED_DRAGON.get(), LivingEntity::isAlive).isEmpty();
     }
 
     /**
-     * TODO(irradiated-dragon): spawn the irradiated dragon here, e.g.
-     * <pre>{@code
-     * IrradiatedDragon dragon = CNEntityType.IRRADIATED_DRAGON.create(level);
-     * dragon.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, level.random.nextFloat() * 360f, 0f);
-     * level.addFreshEntity(dragon);
-     * }</pre>
+     * Block where the crystal beams converge and where the dragon appears (its body is centered on it).
+     *
+     * @param center portal center at crystal height
      */
-    private static void spawnIrradiatedDragon(ServerLevel level, BlockPos pos) {
-        CreateNuclear.LOGGER.info("Irradiated dragon summoning finished at {} (dragon entity not implemented yet)", pos);
+    static BlockPos getSummonPoint(BlockPos center) {
+        return center.above(SPAWN_HEIGHT);
+    }
+
+    /**
+     * Spawns the dragon flying above the portal, centered on the point the beams converge on; it then
+     * glides to a landing spot on the island (see {@link IrradiatedDragon#startArrival}).
+     */
+    private static void spawnIrradiatedDragon(ServerLevel level, BlockPos center) {
+        IrradiatedDragon dragon = CNEntityType.IRRADIATED_DRAGON.create(level);
+        if (dragon == null)
+            return;
+        // The beams aim at the center of the summon block: put the middle of the hitbox there.
+        Vec3 summonPoint = Vec3.atCenterOf(getSummonPoint(center));
+        Vec3 spawn = summonPoint.subtract(0.0, dragon.getBbHeight() / 2.0, 0.0);
+        Vec3 landing = findLandingSpot(level, center);
+        float yaw = (float) (Mth.atan2(landing.z - spawn.z, landing.x - spawn.x) * Mth.RAD_TO_DEG) - 90.0f;
+        dragon.moveTo(spawn.x, spawn.y, spawn.z, yaw, 0.0f);
+        dragon.setYHeadRot(yaw);
+        dragon.setYBodyRot(yaw);
+        dragon.finalizeSpawn(level, level.getCurrentDifficultyAt(center), MobSpawnType.EVENT, null);
+        dragon.startArrival(landing);
+        level.addFreshEntity(dragon);
+        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, summonPoint.x, summonPoint.y, summonPoint.z, 1, 0, 0, 0, 0);
+    }
+
+    /**
+     * Picks a solid spot on the island around the portal, away from it so the dragon does not land in it.
+     * Falls back to the portal rim if nothing better is found.
+     */
+    private static Vec3 findLandingSpot(ServerLevel level, BlockPos center) {
+        double startAngle = level.random.nextDouble() * Math.PI * 2.0;
+        for (int radius : LANDING_RADII) {
+            for (int i = 0; i < LANDING_ANGLES; i++) {
+                double angle = startAngle + i * Math.PI * 2.0 / LANDING_ANGLES;
+                int x = center.getX() + Mth.floor(Math.cos(angle) * radius);
+                int z = center.getZ() + Mth.floor(Math.sin(angle) * radius);
+                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                // Skip the void and spots far above/below the portal (pillars, island edge).
+                if (y <= level.getMinBuildHeight() + 1 || Math.abs(y - center.getY()) > MAX_LANDING_HEIGHT_DIFF)
+                    continue;
+                return new Vec3(x + 0.5, y, z + 0.5);
+            }
+        }
+        return Vec3.atBottomCenterOf(center.relative(Direction.NORTH, RIM_DISTANCE + 4));
     }
 }

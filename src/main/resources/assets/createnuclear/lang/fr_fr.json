@@ -141,6 +141,7 @@
   "emi.category.createnuclear.fan_enriched": "Enrichi en bloc",
   "entity.createnuclear.irradiated_cat": "Chat irradié",
   "entity.createnuclear.irradiated_chicken": "Poulet irradié",
+  "entity.createnuclear.irradiated_dragon": "Dragon irradié",
   "entity.createnuclear.irradiated_end_crystal": "Cristal de l'End irradié",
   "entity.createnuclear.irradiated_wolf": "Loup irradié",
   "fluid.createnuclear.uranium": "Uranium liquide",
