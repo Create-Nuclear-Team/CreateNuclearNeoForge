@@ -1,0 +1,14 @@
+{
+  "damage": 5,
+  "items": "createnuclear:uranium_rod",
+  "knockback": 1.5,
+  "on_entity_hit": {
+    "type": "create:potion_effect",
+    "effect": "createnuclear:radiation",
+    "level": 2,
+    "recoverable": false,
+    "ticks": 2000
+  },
+  "reload_ticks": 20,
+  "velocity_multiplier": 1.75
+}

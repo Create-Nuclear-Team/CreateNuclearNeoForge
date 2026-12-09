@@ -1,5 +1,6 @@
 package net.nuclearteam.createnuclear.api;
 
+import com.simibubi.create.api.equipment.potatoCannon.PotatoCannonProjectileType;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.nuclearteam.createnuclear.CreateNuclear;
@@ -12,6 +13,7 @@ public class CreateNuclearRegistries {
 
     public static final ResourceKey<RodType> FALLBACK_ROD = ResourceKey.create(CreateNuclearRegistries.ROD_TYPE, CreateNuclear.asResource("fallback"));
     public static final ResourceKey<ReactorFluidType> FALLBACK_FLUID = ResourceKey.create(CreateNuclearRegistries.FLUID_TYPE, CreateNuclear.asResource("fallback"));
+    public static final ResourceKey<Registry<PotatoCannonProjectileType>> POTATO_PROJECTILE_TYPE = key("potato_projectile/type");
 
     private static <T> ResourceKey<Registry<T>> key(String name) {
         return ResourceKey.createRegistryKey(CreateNuclear.asResource(name));

@@ -1,5 +1,3 @@
-/cn telemetry stop
-/cn telemetry start
 /cn telemetry stats reactor
 /cn telemetry stop
 /cn telemetry level reactor health error
@@ -99,3 +97,5 @@
 /time set day
 /cn radiationInfo
 /cn radiationInfo Dev
+/effect give @p createnuclear:radiation infinite
+/effect give @p createnuclear:radiation infinite 1
