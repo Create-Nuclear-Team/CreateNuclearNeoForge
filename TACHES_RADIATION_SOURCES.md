@@ -170,7 +170,11 @@ Aujourd'hui (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5
 - [ ] La contribution des entités s'ajoute aux autres sources (mode `max` / `sum`) et alimente la dose accumulée.
 - [ ] Sources d'entités non sauvegardées : elles vivent et disparaissent avec l'entité.
 - [ ] Retirer `VicinityEffect` (ou le refaire) : sa map `cooldowns` est un champ de l'instance unique de `MobEffect`, donc partagée par tous les porteurs.
-- [ ] Remplacer `applyContagion` pour les sources non-entités (fluide, feu de camp, ventilateur, tuyau) par un débit pendant le contact. Garder l'origine (`ContagionOrigin`, ou un identifiant) pour la télémétrie.
+- [ ] Remplacer `applyContagion` pour les sources non-entités (fluide, feu de camp, ventilateur, tuyau) par un débit pendant le contact. Garder l'origine pour la télémétrie (`ContagionOrigin`, puis `IContagionOrigin` de la tâche 8).
+- [ ] **Incertain : mobs irradiés du mod sources permanentes.** Piste discutée avec un autre dev : les mobs irradiés du mod (`IrradiatedCat`, `IrradiatedChicken`, `IrradiatedCow`, `IrradiatedWolf`) émettraient de la radiation en permanence, même sans dose accumulée. Pas tranché, à confirmer avant de l'implémenter. Points à vérifier si on le garde :
+  - force et portée fixes, ou liées à un niveau propre au mob ;
+  - effet sur une ferme ou un chat apprivoisé (source permanente à côté de la base) ;
+  - leur contagion vers d'autres entités doit rester soumise au coefficient < 1, pour ne pas recréer une boucle sans fin.
 
 ### 3. Équilibrer l'effet de radiation
 
@@ -179,17 +183,31 @@ But : **collecter** les informations utiles à l'équilibrage avec la télémét
 Fait :
 
 - [x] **Étape 1 – Module** `radiation` dans `content/radiation/telemetry/` (catégories `exposure` et `gas`), sur le modèle du réacteur. Aucune option ne modifie le gameplay.
-- [x] **Étape 2 – Exposition des entités** (`RadiationTelemetry`, appelé par `tickRadiation`) : détail par entité avec libellé anonyme (`player_1`, `mob_1`) tant que le nombre reste petit, puis compteurs agrégés (`all_players`, `all_mobs`) ; `ticks_radiation_N`, répartition de la dose de gaz, détail de la dose ; événement `radiation level changed` ; limites séparées `detail_limit_players` / `detail_limit_mobs` (10).
-- [x] **Étape 3 – Sources de gaz** (`GasTelemetry`) : événements de cycle de vie des sources et d'état du nuage (`GROWING`, `FULL`, `ENCLOSED`, `CAPPED`, `PAUSED`, `OFF`) ; métriques par source (`strength`, `range`, `reach`, `cells`, `update_ms`) et par dimension.
-- [x] **Étape 4 – Contagion** (`ContagionTelemetry`) : origine (`ContagionOrigin`), épisodes `contagion started` / `ended`, chaînes (`chained`, `generation`), métriques `contagion`, entités protégées (`invulnerable`, `affected_by_potions`) ; ignorée côté client.
-- [x] **Bug corrigé : contagion à retardement** (fluide, feu de camp, ventilateur sans `canBeIrradiated`) : `applyContagion` vérifie maintenant pour les 5 appelants, avant `getData`.
-- [x] **Bug corrigé : faute de frappe dans `entity_blacklist`** (cochons blacklistés par `get()` du registre par défaut) : `getOptional` et message « Unknown value in config ».
+- [x] **Étape 2 – Exposition des entités** (`RadiationTelemetry`, appelé par `tickRadiation`) :
+  - détail par entité avec libellé anonyme (`player_1`, `mob_1`, propre à la session, jamais écrit avec l'UUID) tant que le nombre reste petit, puis compteurs agrégés (`all_players`, `all_mobs`) ;
+  - `ticks_radiation_N`, répartition de la dose de gaz, détail de la dose (items, biome, contagion, gaz, résistance) ;
+  - événement `radiation level changed` (INFO pour une entité suivie, DEBUG sinon) ;
+  - limites séparées `detail_limit_players` / `detail_limit_mobs` (10) : au premier test, 10 chauves-souris avaient pris toutes les places et le joueur n'était jamais suivi.
+- [x] **Étape 3 – Sources de gaz** (`GasTelemetry`) :
+  - événements : sources déjà présentes au démarrage de la session (`source present`), ajout, changement de force, retrait (`block_removed` ou `block_missing`), état du nuage (`GROWING`, `FULL`, `ENCLOSED`, `CAPPED` en WARN, `PAUSED`, `OFF`) ;
+  - métriques par source (`strength`, `range`, `reach`, `cells`, `update_ms`) et par dimension (`sources`, `cells`, `max_concentration`, `update_ms`) ;
+  - jauges écrites à chaque mise à jour du gaz : les mises à jour suivent l'heure de jeu (`gameTime % 20`), les relevés suivent le début de session, les deux ne tombent presque jamais sur le même tick.
+- [x] **Étape 4 – Contagion** (`ContagionTelemetry`, appelé par `applyContagion`) :
+  - origine de chaque contagion (`ContagionOrigin` : entité, fluide d'uranium, feu de camp, ventilateur, fuite de tuyau), passée par les 5 appelants ; `VicinityEffect.onContaminate` reçoit aussi le porteur ;
+  - épisodes `contagion started` / `contagion ended` (dose, durée, porteur, nombre d'applications) ; les rafraîchissements sont seulement comptés (le feu de camp applique la contagion à chaque tick) ;
+  - chaîne : une contagion transmise par une entité irradiée **uniquement** par sa contagion est `chained`, et sa génération vaut celle du porteur + 1 ;
+  - métriques `contagion` : `applied_<origine>`, `started_<origine>`, `chained`, `generation`, `max_generation`, `episode_ticks` ;
+  - ignorée côté client (le ventilateur et le feu de camp tournent aussi côté client) ;
+  - entités protégées (porteurs qui ne meurent pas) : `invulnerable=true` (`isInvulnerable`) et `affected_by_potions=false` (`isAffectedByPotions`, hors entité en train de mourir) sur les événements d'exposition et de contagion (préfixe `carrier_` pour le porteur), événement `protected entity irradiated` une fois par entité et par session, compteurs `ticks_invulnerable` / `ticks_not_affected_by_potions`. **Observé seulement** : ces entités ne sont pas exclues.
+- [x] **Bug corrigé : contagion à retardement.** Le fluide d'uranium, le feu de camp et le ventilateur appliquaient la contagion sans vérifier `canBeIrradiated`. Sur une entité protégée (tag `irradiated_immune`, `entity_blacklist`, résistance 100 %), elle restait stockée et figée (ses ticks ne baissent que dans `tickRadiation`), puis s'appliquait plus tard : armure retirée, liste noire modifiée. `applyContagion` vérifie maintenant pour les 5 appelants, avant `getData`.
+- [x] **Bug corrigé : faute de frappe dans `entity_blacklist`.** Le registre des types d'entités a une valeur par défaut : `get()` renvoyait `minecraft:pig` pour un identifiant inconnu, donc une faute de frappe blacklistait les cochons sans message d'erreur. `getOptional` est utilisé à la place, et l'erreur « Unknown value in config » s'affiche.
 
 Reste à faire :
 
 - [ ] **Adapter la télémétrie à la tâche 2** : dose accumulée et débit au lieu de la dose instantanée ; pour la contagion, suivre la contribution de chaque entité source (force, distance, niveau du porteur) et la longueur des chaînes à la place des épisodes dose/durée.
 - [ ] **Étape 5 – Conséquences** : dégâts de radiation, morts par radiation, dose évitée grâce à la résistance.
-  - Fermer l'épisode de contagion à la mort ou au déchargement de l'entité (`death` / `removed`). Devient caduc si les épisodes disparaissent avec la refonte de la contagion.
+  - Morts par radiation par type d'entité : confirme ou non l'hypothèse des chauves-souris (constat ci-dessous).
+  - Fermer l'épisode de contagion à la mort ou au déchargement de l'entité (`contagion ended`, raison `death` / `removed`) : aujourd'hui il reste ouvert dans la mémoire de la session. Devient caduc si les épisodes disparaissent avec la refonte de la contagion.
 - [ ] **Étape 6 – Notes de réglage** : ce qui reste en constante (`GasTuning`) et ce qui passe en config serveur.
 - [ ] **Régler** à partir des mesures : courbe sigmoïde (taille de zone, raideur, centre, plancher), vitesse de gain, débits (items, biome, contacts), paquets de dose, rémanence et perte par tick, coefficient et rayon des entités sources, valeurs de blocage des blocs (et valeur de base), vitesse d'expansion du gaz.
 - [ ] **Exposer en config** `CRadiation` ce qui doit être réglable par les admins de serveur.
@@ -200,8 +218,8 @@ Constats ouverts :
 - [ ] **Coût du gaz pour le serveur.** Tests du 06/12 : un nuage de force 15 en plein air fait **8 599 cellules** une fois `FULL`, 6,5 à 14 ms par mise à jour. Avec deux sources, p95 de la dimension à **28–33 ms en un seul tick** (budget : 50 ms), un tick sur 20. Un nuage `FULL` refait chaque seconde le même BFS : piste de cache (recalcul seulement si un bloc ou la force change), ou étalement des sources sur plusieurs ticks. À mesurer avec plusieurs sources avant de décider.
 - [ ] **Contagion du fluide d'uranium aléatoire.** `CNFluids.handleFluidEffect` écoute `LivingVisibilityEvent` (déclenché seulement quand un mob calcule la visibilité de l'entité), puis filtre sur `tickCount % 20`. Au test : 3 applications en ~220 ticks au lieu d'une toutes les 20 ticks. Le gel de l'azote liquide passe par le même événement. À corriger (par exemple avec `EntityTickEvent`), à faire avant ou avec la tâche 2 puisque le fluide devient une source de débit.
 - [ ] **Radiation I sur toute la portée** : toute dose > 0 donne Radiation I (confirmé en jeu dès 0,05 de gaz). À revoir avec l'accumulation : les paliers s'appliquent à la dose accumulée, et le plancher de la courbe fixe la dose en bordure. Faut-il un seuil « sans effet » ?
+- [ ] **Contagion auto-entretenue dans un groupe de mobs** : ~50 mobs irradiés en moyenne avec `contagion=15`, joueur en Radiation II loin de la source, Radiation IV atteignable par gaz 37 + contagion 15 (7 ticks-mob en IV). La télémétrie du 06/12 montre surtout un renouvellement continu (923 débuts d'épisode sur 923, 5 `chained`, génération max 2) ; les 10 chauves-souris suivies disparaissent du log ~60 ticks après leur contamination, sans `contagion ended`. **Hypothèse, pas encore confirmée** : les chauves-souris meurent (6 PV, Radiation II ; les frames d'invulnérabilité ne laissent sans doute passer qu'un coup sur deux, pas de `BYPASSES_COOLDOWN`). À confirmer avec les morts de l'étape 5. Le modèle d'entités sources de la tâche 2 (coefficient < 1) doit régler la boucle dans tous les cas.
 - Tranchés (référence pour les réglages) :
-  - **Contagion auto-entretenue** dans un groupe de mobs : ~50 mobs irradiés en moyenne avec `contagion=15`, joueur en Radiation II loin de la source, Radiation IV atteignable par gaz 37 + contagion 15. La télémétrie du 06/12 montre surtout un renouvellement continu (923 débuts d'épisode sur 923, 5 `chained`, génération max 2) : les chauves-souris meurent probablement (6 PV, Radiation II ; les frames d'invulnérabilité ne laissent sans doute passer qu'un coup sur deux, pas de `BYPASSES_COOLDOWN`). Réglé par les entités sources de la tâche 2 (coefficient < 1).
   - **Pente très raide** (62 % à 1 bloc, 14 % à 5 blocs) : réglée par la nouvelle courbe de proximité (tâche 2).
   - **Radiation IV hors d'atteinte avec une seule source** (max 37 à 1 bloc, seul `sum` atteint 60) : réglé par l'accumulation sans plafond (tâche 2). Radiation IV devient atteignable avec n'importe quelle source, en un temps qui dépend du débit. Vérifier les durées avec la commande `profile`.
 
@@ -278,9 +296,9 @@ Existe déjà : `RadiationGasManager.DEBUG_PARTICLES` (particules envoyées par 
 - [ ] Commande admin `/cn radiation visible on|off`, qui n'agit que pour le joueur qui l'exécute.
 - [ ] Mode visible : **faux blocs** envoyés à ce joueur seulement (`ClientboundBlockUpdatePacket` avec `RadiationGasBlock`), renvoyés à chaque mise à jour (20 ticks) ; vrai état des blocs renvoyé au passage en mode invisible ou à la déconnexion.
 - [ ] Ranger les commandes sous `/cn radiation ...` : `/cn radiationGas` et `/cn radiationInfo` existent aujourd'hui à la racine de `/cn`.
-- [ ] **`/cn radiationInfo <cibles>`** (outil pour retrouver l'entité qui contamine un joueur) :
+- [ ] **`/cn radiationInfo <cibles>`** (outil pour retrouver l'entité qui contamine un joueur, par exemple `@e[distance=..12]`) :
   - **Bug** : `target.getData(...)` crée l'attachement `RADIATION` sur chaque entité ciblée (tableaux, cadres, porte-armures, objets au sol), qui est ensuite sauvegardé. Utiliser `getExistingData` / `hasData` et afficher « aucune donnée ».
-  - Ajouter ce qui identifie un porteur : effet Radiation (niveau, durée), position, débit de gaz, dose accumulée (tâche 2), résistance, état de protection (`isInvulnerable`, `isAffectedByPotions`).
+  - Ajouter ce qui identifie un porteur : effet Radiation (niveau, durée), position, débit de gaz, dose accumulée (tâche 2), résistance, état de protection (`isInvulnerable`, `isAffectedByPotions`). Aujourd'hui, un mob irradié par le biome ou le gaz affiche zéro partout alors qu'il contamine ses voisins.
   - Filtre : n'afficher que les entités irradiées (ou sources).
 - [ ] `RadiationGasBlock` ne sert plus qu'au rendu des faux blocs. Son `randomTick` de nettoyage peut être retiré quand plus aucun monde de test ne contient de gaz posé par le prototype.
 
@@ -306,14 +324,32 @@ Existe déjà : `IRadiationSource` et `RadiationRegistry` (items, tags d'items, 
 
 - [ ] **Lecture** : façade (par exemple `RadiationApi`) pour la concentration et le débit de gaz à une position, la dose accumulée et le débit d'une entité avec leur détail, son niveau de Radiation, `canBeIrradiated`.
 - [ ] **Produire de la radiation** :
-  - apporter une dose avec une origine propre au mod appelant : `applyContagion` est dans `content/` et `ContagionOrigin` est fermé (remplacer par un `ResourceLocation`, aussi utilisé par la télémétrie). À définir après la refonte de la tâche 2 ;
+  - apporter une dose (paquet ou débit, selon la refonte de la tâche 2) avec une origine propre au mod appelant : `applyContagion` est dans `content/` et l'enum `ContagionOrigin` est fermé. Choix retenu pour l'origine :
+    - interface `IContagionOrigin` dans `api/radiation/`, avec une seule méthode `ResourceLocation id()` (par exemple `createnuclear:campfire`) ;
+    - l'enum `ContagionOrigin` reste et implémente l'interface : les appelants ne changent pas, seul le type du paramètre change ;
+    - un addon peut faire son propre enum qui implémente l'interface, ou utiliser `IContagionOrigin.of(id)`, qui renvoie un `record` fourni par l'API ;
+    - comparer les origines avec `id()`, jamais avec `==` (un enum et un `record` qui ont le même id ne sont pas égaux) : à écrire dans la javadoc. Seul le code interne peut tester `origin == ContagionOrigin.ENTITY`, la seule origine qui a une logique à part (porteur, `chained`, génération) ;
+    - télémétrie : `ContagionTelemetry` indexe ses compteurs par `ordinal()` et parcourt `ContagionOrigin.values()`, ce qui ne marche plus avec des origines venant d'autres mods. Passer à une `Map<ResourceLocation, …>` remplie au premier usage, avec des clés de métriques construites depuis l'id (`applied_campfire`, `applied_<mod>_<origine>` pour un addon) ;
+    - écartés : un `ResourceLocation` nu (on pourrait passer n'importe quel identifiant par erreur), un `record` seul (un addon ne pourrait pas faire son propre enum), un registre NeoForge (trop lourd pour une simple étiquette ; si un jour l'origine est sauvegardée avec l'entité, sauvegarder son `id()` suffit) ;
   - déclarer une entité comme source (force et portée) ;
   - fournisseurs de débit par tick (`RadiationDoseProvider`) : zones, équipements, effets d'un addon ;
   - sources de gaz : registre `RadiationEmitters` (tâche 5) pour les blocs, méthode pour une source libre (sans bloc).
 - [ ] **Protection** : fournisseurs de résistance (Curios, effets, armures d'autres mods) en plus de l'attribut, et immunité par tag ou par prédicat.
-- [ ] **Événements NeoForge** : changement de niveau de Radiation ; dose reçue d'une source (y compris une entité), annulable, montant modifiable ; dégâts de radiation (montant modifiable) et mort par radiation.
-- [ ] **Côté client** : exposition et niveau synchronisés lisibles par un HUD ou un compteur d'un autre mod (lien avec le Geiger).
-- [ ] **Stabilité** : à faire une fois les tâches 2, 3 et 5 stabilisées. Ajouter un exemple d'utilisation dans la documentation.
+- [ ] **Événements NeoForge** sur le bus du jeu, pour réagir sans mixin : changement de niveau de Radiation ; dose reçue d'une source (y compris une entité), annulable, montant modifiable ; dégâts de radiation (montant modifiable) et mort par radiation.
+- [ ] **Côté client** : exposition et niveau synchronisés lisibles par un HUD ou un compteur d'un autre mod (lien avec le Geiger, tâche 7).
+- [ ] **Items radioactifs** :
+  - radiation calculée à partir des data components d'un item (registre de fournisseurs par `ItemStack`, pas seulement par item ou tag). Une première version existe sur la branche `feat/radiation-stack-providers` (`IRadiationStackProvider`, `RadiationRegistry.registerStackProvider`), pas encore dans `wip` : à reprendre dans cette API ;
+  - base publique pour créer un item radioactif simple (aujourd'hui `RadiationItem` est dans `content/`) ;
+  - préciser quels emplacements comptent (inventaire, armure portée, main secondaire, Curios…).
+- [ ] **Identifiants stables** : documenter comme faisant partie de l'API, et ne plus les renommer, l'attribut `createnuclear:generic.irradiated_resistance`, l'effet Radiation, le tag `createnuclear:irradiated_immune`, les tags et fluides utiles aux addons (uranium liquide…). Ils sont utilisés directement dans les datapacks.
+- [ ] **Contrat de l'API** :
+  - seul le paquet `api/` est public ; tout ce qui est dans `content/` peut changer sans prévenir ;
+  - interfaces plutôt que classes concrètes, pour pouvoir changer l'implémentation sans casser les addons ;
+  - versionnement : un changement incompatible de `api/` = nouvelle version majeure ; marquer les parties encore expérimentales (`@ApiStatus.Experimental`) ;
+  - côté serveur ou client précisé pour chaque méthode, et comportement si le système est coupé (`enabled_item_radiation`).
+- [ ] **Distribution** : artefact Maven publié (déjà prévu par `feat/radiation-stack-providers`), utilisable en `compileOnly` par un addon qui veut une dépendance optionnelle ; page de documentation avec des exemples (item radioactif, machine qui émet, protection, réaction à un événement).
+- [ ] **Validation** : un addon réel doit pouvoir tout faire sans importer `content/`. Cas de test : `CreateNuclearReforged`, qui utilise aujourd'hui `RadiationCapability.applyContagion` / `canBeIrradiated` et `RadiationItem` directement.
+- [ ] **Stabilité** : à faire une fois les tâches 2, 3 et 5 stabilisées, pour ne pas publier une API qui change aussitôt. Ajouter un exemple d'utilisation dans la documentation.
 
 ## Évolution envisagée : niveau de radiation par chunk
 
