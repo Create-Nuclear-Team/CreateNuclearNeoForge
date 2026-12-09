@@ -38,6 +38,7 @@ import net.nuclearteam.createnuclear.content.radiation.RadiationItem;
 import net.nuclearteam.createnuclear.foundation.data.CNBuilderTransformers;
 import net.nuclearteam.createnuclear.foundation.item.DyedItemsList;
 import net.nuclearteam.createnuclear.foundation.utility.TextUtils;
+import net.nuclearteam.createnuclear.content.equipment.geiger.GeigerCounterItem;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -369,6 +370,13 @@ public class CNItems {
         .properties(p -> p.stacksTo(16).fireResistant().setNoRepair())
         .model(biomeRestoreModel())
         .register();
+
+    public static final ItemEntry<GeigerCounterItem> GEIGER_COUNTER = CreateNuclear.REGISTRATE
+            .item("geiger_counter", GeigerCounterItem::new)
+            .lang("Geiger Counter")
+            .properties(p -> p.stacksTo(1))
+            .model((c, p) -> p.generated(c, CreateNuclear.asResource("item/equipement/geiger_counter")))
+            .register();
 
     public static void register() {}
 }
