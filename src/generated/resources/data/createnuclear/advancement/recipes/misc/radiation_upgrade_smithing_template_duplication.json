@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_radiation_shielding_upgrade_smithing_template": {
+    "has_radiation_upgrade_smithing_template": {
       "conditions": {
         "items": [
           {
-            "items": "createnuclear:radiation_shielding_upgrade_smithing_template"
+            "items": "createnuclear:radiation_upgrade_smithing_template"
           }
         ]
       },
@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "createnuclear:radiation_shielding_upgrade_smithing_template_duplication"
+        "recipe": "createnuclear:radiation_upgrade_smithing_template_duplication"
       },
       "trigger": "minecraft:recipe_unlocked"
     }
@@ -21,12 +21,12 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_radiation_shielding_upgrade_smithing_template"
+      "has_radiation_upgrade_smithing_template"
     ]
   ],
   "rewards": {
     "recipes": [
-      "createnuclear:radiation_shielding_upgrade_smithing_template_duplication"
+      "createnuclear:radiation_upgrade_smithing_template_duplication"
     ]
   }
 }

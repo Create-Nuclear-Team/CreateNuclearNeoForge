@@ -6,7 +6,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "createnuclear:radiation_shielding_upgrade_smithing_template"
+          "name": "createnuclear:radiation_upgrade_smithing_template"
         }
       ],
       "rolls": 1.0

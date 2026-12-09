@@ -12,6 +12,9 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 public class IrradiatedEndCrystalRenderer extends GeoEntityRenderer<IrradiatedEndCrystal> {
 
+    /** Vertical offset hardcoded in {@link EnderDragonRenderer#renderCrystalBeams}. */
+    private static final float BEAM_Y_OFFSET = 2.0f;
+
     public IrradiatedEndCrystalRenderer(EntityRendererProvider.Context context) {
         super(context, new IrradiatedEndCrystalModel());
         // Renders textures/entity/irradiated_end_crystal_glowmask.png fullbright.
@@ -33,7 +36,9 @@ public class IrradiatedEndCrystalRenderer extends GeoEntityRenderer<IrradiatedEn
         float dy = (float) (target.getY() + 0.5 - entity.getY());
         float dz = (float) (target.getZ() + 0.5 - entity.getZ());
         poseStack.pushPose();
-        poseStack.translate(dx, dy, dz);
+        // renderCrystalBeams shifts the whole beam up by BEAM_Y_OFFSET (made for the dragon; the vanilla
+        // crystal compensates with EndCrystalRenderer#getY): shift it back so both ends are where we want.
+        poseStack.translate(dx, dy - BEAM_Y_OFFSET, dz);
         EnderDragonRenderer.renderCrystalBeams(-dx, -dy + IrradiatedEndCrystal.CRYSTAL_HEIGHT, -dz, partialTick,
             entity.tickCount, poseStack, bufferSource, packedLight);
         poseStack.popPose();

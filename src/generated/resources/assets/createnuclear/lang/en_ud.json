@@ -369,7 +369,7 @@
   "item.createnuclear.orange_cloth": "ɥʇoןƆ ǝbuɐɹO",
   "item.createnuclear.pink_cloth": "ɥʇoןƆ ʞuıԀ",
   "item.createnuclear.purple_cloth": "ɥʇoןƆ ǝןdɹnԀ",
-  "item.createnuclear.radiation_shielding_upgrade_smithing_template": "ǝʇɐןdɯǝ⟘ buıɥʇıɯS uoıʇɐıpɐᴚ",
+  "item.createnuclear.radiation_upgrade_smithing_template": "ǝʇɐןdɯǝ⟘ buıɥʇıɯS uoıʇɐıpɐᴚ",
   "item.createnuclear.raw_lead": "pɐǝꞀ ʍɐᴚ",
   "item.createnuclear.raw_thorium": "ɯnıɹoɥ⟘ ʍɐᴚ",
   "item.createnuclear.raw_uranium": "ɯnıuɐɹ∩ ʍɐᴚ",
@@ -385,10 +385,10 @@
   "item.createnuclear.reactor_blueprint_item.tooltip.summary": "˙uɹǝʇʇɐd uʍo ɹnoʎ ǝɹnbıɟuoɔ oʇ noʎ sʍoןןɐ ʇI",
   "item.createnuclear.red_cloth": "ɥʇoןƆ pǝᴚ",
   "item.createnuclear.reinforced_glass_bottle": "ǝןʇʇoᗺ ssɐן⅁ pǝɔɹoɟuıǝᴚ",
-  "item.createnuclear.smithing_template.radiation_shielding_upgrade.additions_slot_description": "ʇobuI pɐǝꞀ ppⱯ",
-  "item.createnuclear.smithing_template.radiation_shielding_upgrade.applies_to": "ɹoɯɹⱯ",
-  "item.createnuclear.smithing_template.radiation_shielding_upgrade.base_slot_description": "ǝɔǝıd ɹoɯɹɐ ʎuɐ ppⱯ",
-  "item.createnuclear.smithing_template.radiation_shielding_upgrade.ingredients": "ʇobuI pɐǝꞀ",
+  "item.createnuclear.smithing_template.radiation_upgrade.additions_slot_description": "ʇobuI pɐǝꞀ ppⱯ",
+  "item.createnuclear.smithing_template.radiation_upgrade.applies_to": "ɹoɯɹⱯ",
+  "item.createnuclear.smithing_template.radiation_upgrade.base_slot_description": "ǝɔǝıd ɹoɯɹɐ ʎuɐ ppⱯ",
+  "item.createnuclear.smithing_template.radiation_upgrade.ingredients": "ʇobuI pɐǝꞀ",
   "item.createnuclear.steel_ingot": "ʇobuI ןǝǝʇS",
   "item.createnuclear.steel_nugget": "ʇǝbbnN ןǝǝʇS",
   "item.createnuclear.thorium_bucket": "ʇǝʞɔnᗺ ɯnıɹoɥ⟘",
@@ -445,5 +445,5 @@
   "tag.item.minecraft.all.campfires": "sǝɹıɟdɯɐƆ ןןⱯ",
   "tag.item.minecraft.campfires": "sǝɹıɟdɯɐƆ",
   "tag.item.trinkets.head.face": "ǝɔɐℲ pɐǝH",
-  "upgrade.createnuclear.radiation_shielding_upgrade": "ǝpɐɹbd∩ uoıʇɐıpɐᴚ"
+  "upgrade.createnuclear.radiation_upgrade": "ǝpɐɹbd∩ uoıʇɐıpɐᴚ"
 }

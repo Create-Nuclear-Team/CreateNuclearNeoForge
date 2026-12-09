@@ -17,7 +17,7 @@ import net.minecraft.world.item.crafting.ShapedRecipePattern;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import net.nuclearteam.createnuclear.content.equipment.armor.shielding.RadiationShieldingRecipe;
+import net.nuclearteam.createnuclear.content.equipment.armor.upgrade.RadiationUpgradeRecipe;
 import net.nuclearteam.createnuclear.content.kinetics.fan.processing.EnrichedRecipe;
 import net.nuclearteam.createnuclear.content.kinetics.fan.processing.SnowPowderRecipe;
 import net.minecraft.world.level.Level;
@@ -41,11 +41,11 @@ public enum CNRecipeTypes implements IRecipeTypeInfo, StringRepresentable {
     private final Supplier<RecipeType<?>> type;
 
     /**
-     * Smithing recipe of the radiation shielding upgrade. It uses the vanilla {@code minecraft:smithing}
+     * Smithing recipe of the radiation upgrade. It uses the vanilla {@code minecraft:smithing}
      * recipe type (so the smithing table picks it up), hence only a serializer here.
      */
-    public static final DeferredHolder<RecipeSerializer<?>, RadiationShieldingRecipe.Serializer> RADIATION_SHIELDING_SERIALIZER =
-        Registers.SERIALIZER_REGISTER.register("radiation_shielding", RadiationShieldingRecipe.Serializer::new);
+    public static final DeferredHolder<RecipeSerializer<?>, RadiationUpgradeRecipe.Serializer> RADIATION_UPGRADE_SERIALIZER =
+        Registers.SERIALIZER_REGISTER.register("radiation_upgrade", RadiationUpgradeRecipe.Serializer::new);
 
     public static final Codec<CNRecipeTypes> CODEC = StringRepresentable.fromEnum(CNRecipeTypes::values);
 

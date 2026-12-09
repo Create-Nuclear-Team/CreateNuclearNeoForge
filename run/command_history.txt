@@ -1,14 +1,3 @@
-/effect clear
-/gamerule spawnRadius 0
-/gamerule spawnChunkRadius 0
-/kill @e[type=!minecraft:player]
-/effect clear
-/create clone
-/cn
-/cn radiationInfo
-/cn radiationInfo Dev
-/create util angle Dev pitch 12
-/cn radiationInfo Dev
 /cn radiationInfo @e[type=!minecraft:player]
 /cn
 /cn radiationInfo Dev
@@ -91,3 +80,14 @@
 /gamemode creative
 /summon createnuclear:irradiated_dragon ~ ~ ~ {NoAI:1b,Invulnerable:1b,Silent:1b,PersistenceRequired:1b}
 /kill @e[type=createnuclear:irradiated_dragon]
+/cn radiationInfo Dev
+/cn radiationInfo
+/cn radiationInfo Dev
+/cn radiationInfo 76b7395c-615d-4778-8933-e5fea54056e8
+/cn radiationInfo 7be6aeb2-e7f4-411d-928b-22839bb2f4c1
+/time set day
+/locate structure minecraft:stronghold
+/tp @s -784 ~ 1264
+/gamemode spectator
+/gamemode creative
+/kill 4e0240b4-1616-409a-b3f3-90b146d94135

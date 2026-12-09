@@ -1,4 +1,4 @@
-package net.nuclearteam.createnuclear.content.equipment.armor.shielding;
+package net.nuclearteam.createnuclear.content.equipment.armor.upgrade;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
@@ -20,32 +20,32 @@ import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorI
 import java.util.List;
 
 /**
- * Radiation shielding upgrade: the smithing template dropped by the irradiated dragon makes any armor
+ * Radiation upgrade: the smithing template dropped by the irradiated dragon makes any armor
  * piece resist radiation, so players are not stuck with the weak anti-radiation suit.
  * <p>
- * A shielded piece carries the {@link CNDataComponents#RADIATION_SHIELDED} marker, and gets the same
+ * A upgraded piece carries the {@link CNDataComponents#RADIATION_UPGRADED} marker, and gets the same
  * {@link CNAttributes#IRRADIATED_RESISTANCE} bonus per piece as the anti-radiation suit (a full set is
  * fully protected). The bonus is added through {@link ItemAttributeModifierEvent} rather than stored on
  * the stack, so the piece keeps its own default modifiers (armor, toughness...) untouched.
  */
 @EventBusSubscriber(modid = CreateNuclear.MOD_ID)
-public final class RadiationShielding {
+public final class RadiationUpgrade {
 
-    /** Resistance per shielded piece, the same as one anti-radiation suit piece. */
+    /** Resistance per upgraded piece, the same as one anti-radiation suit piece. */
     public static final double RESISTANCE_PER_PIECE = AntiRadiationArmorItem.RADIATION_VALUE;
 
-    public static final String TEMPLATE_ID = "radiation_shielding_upgrade_smithing_template";
+    public static final String TEMPLATE_ID = "radiation_upgrade_smithing_template";
 
-    private static final String KEY = "radiation_shielding_upgrade";
+    private static final String KEY = "radiation_upgrade";
     private static final ResourceLocation EMPTY_SLOT_HELMET = ResourceLocation.withDefaultNamespace("item/empty_armor_slot_helmet");
     private static final ResourceLocation EMPTY_SLOT_CHESTPLATE = ResourceLocation.withDefaultNamespace("item/empty_armor_slot_chestplate");
     private static final ResourceLocation EMPTY_SLOT_LEGGINGS = ResourceLocation.withDefaultNamespace("item/empty_armor_slot_leggings");
     private static final ResourceLocation EMPTY_SLOT_BOOTS = ResourceLocation.withDefaultNamespace("item/empty_armor_slot_boots");
     private static final ResourceLocation EMPTY_SLOT_INGOT = ResourceLocation.withDefaultNamespace("item/empty_slot_ingot");
 
-    private RadiationShielding() {}
+    private RadiationUpgrade() {}
 
-    /** Lang key of the template tooltip lines, e.g. {@code item.createnuclear.smithing_template.radiation_shielding_upgrade.applies_to}. */
+    /** Lang key of the template tooltip lines, e.g. {@code item.createnuclear.smithing_template.radiation_upgrade.applies_to}. */
     public static String templateLangKey(String suffix) {
         return Util.makeDescriptionId("item", CreateNuclear.asResource("smithing_template." + KEY + "." + suffix));
     }
@@ -66,17 +66,17 @@ public final class RadiationShielding {
         );
     }
 
-    public static boolean isShielded(ItemStack stack) {
-        return stack.has(CNDataComponents.RADIATION_SHIELDED);
+    public static boolean isUpgraded(ItemStack stack) {
+        return stack.has(CNDataComponents.RADIATION_UPGRADED);
     }
 
     /**
      * Any helmet, chestplate, leggings or boots (vanilla or modded {@link ArmorItem}) that is not already
-     * protected: the anti-radiation suit and already shielded pieces are refused. Animal armor (body slot)
+     * protected: the anti-radiation suit and already upgraded pieces are refused. Animal armor (body slot)
      * is refused too: only players' radiation matters here.
      */
-    public static boolean canShield(ItemStack stack) {
-        if (stack.isEmpty() || isShielded(stack))
+    public static boolean canUpgrade(ItemStack stack) {
+        if (stack.isEmpty() || isUpgraded(stack))
             return false;
         if (!(stack.getItem() instanceof ArmorItem armor) || stack.getItem() instanceof AntiRadiationArmorItem)
             return false;
@@ -86,13 +86,13 @@ public final class RadiationShielding {
     @SubscribeEvent
     public static void onItemAttributeModifiers(ItemAttributeModifierEvent event) {
         ItemStack stack = event.getItemStack();
-        if (!isShielded(stack) || !(stack.getItem() instanceof ArmorItem armor))
+        if (!isUpgraded(stack) || !(stack.getItem() instanceof ArmorItem armor))
             return;
         // One id per slot, distinct from the anti-radiation suit ones, so pieces stack up to 1.0.
         String slot = armor.getType().getName();
         event.addModifier(
             CNAttributes.IRRADIATED_RESISTANCE,
-            new AttributeModifier(CreateNuclear.asResource("radiation_shielding_" + slot), RESISTANCE_PER_PIECE, AttributeModifier.Operation.ADD_VALUE),
+            new AttributeModifier(CreateNuclear.asResource("radiation_upgrade_" + slot), RESISTANCE_PER_PIECE, AttributeModifier.Operation.ADD_VALUE),
             EquipmentSlotGroup.bySlot(armor.getEquipmentSlot())
         );
     }

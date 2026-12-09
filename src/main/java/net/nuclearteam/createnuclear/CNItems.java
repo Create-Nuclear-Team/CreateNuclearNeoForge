@@ -32,8 +32,8 @@ import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorI
 import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorItem.Leggings;
 import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorItem.Boot;
 import net.nuclearteam.createnuclear.content.equipment.armor.CNArmorMaterials;
-import net.nuclearteam.createnuclear.content.equipment.armor.shielding.RadiationShielding;
-import net.nuclearteam.createnuclear.content.equipment.armor.shielding.RadiationShieldingRecipe;
+import net.nuclearteam.createnuclear.content.equipment.armor.upgrade.RadiationUpgrade;
+import net.nuclearteam.createnuclear.content.equipment.armor.upgrade.RadiationUpgradeRecipe;
 import net.nuclearteam.createnuclear.foundation.data.recipe.CNMaterialTags;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import net.nuclearteam.createnuclear.content.equipment.cloth.ClothItem;
@@ -333,14 +333,14 @@ public class CNItems {
         .model((c, p) -> {})
         .register();
 
-    /** Dropped by the irradiated dragon: makes any armor piece resist radiation (see {@link RadiationShielding}). */
-    public static final ItemEntry<SmithingTemplateItem> RADIATION_SHIELDING_UPGRADE_SMITHING_TEMPLATE = CreateNuclear.REGISTRATE
-        .item(RadiationShielding.TEMPLATE_ID, p -> RadiationShielding.createTemplate())
+    /** Dropped by the irradiated dragon: makes any armor piece resist radiation (see {@link RadiationUpgrade}). */
+    public static final ItemEntry<SmithingTemplateItem> RADIATION_UPGRADE_SMITHING_TEMPLATE = CreateNuclear.REGISTRATE
+        .item(RadiationUpgrade.TEMPLATE_ID, p -> RadiationUpgrade.createTemplate())
         .lang("Radiation Smithing Template")
         .recipe((c, p) -> {
-            // Template + any armor piece + lead ingot -> the same piece, radiation shielded.
-            p.accept(CreateNuclear.asResource("radiation_shielding_upgrade"),
-                new RadiationShieldingRecipe(Ingredient.of(c.get()), Ingredient.of(CNMaterialTags.LEAD.ingots())), null);
+            // Template + any armor piece + lead ingot -> the same piece, radiation upgraded.
+            p.accept(CreateNuclear.asResource("radiation_upgrade"),
+                new RadiationUpgradeRecipe(Ingredient.of(c.get()), Ingredient.of(CNMaterialTags.LEAD.ingots())), null);
             // Duplication, like the netherite upgrade: 7 lead ingots + enriched yellowcake + template -> 2 templates.
             ShapedRecipeBuilder.shaped(RecipeCategory.MISC, c.get(), 2)
                 .define('L', CNMaterialTags.LEAD.ingots())

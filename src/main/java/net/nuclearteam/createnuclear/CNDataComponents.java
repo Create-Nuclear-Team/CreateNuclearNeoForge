@@ -59,11 +59,11 @@ public class CNDataComponents {
     );
 
     /**
-     * Marks an armor piece upgraded with the radiation shielding smithing template.
-     * See {@code RadiationShielding} for the resistance it grants.
+     * Marks an armor piece upgraded with the radiation upgrade smithing template.
+     * See {@code RadiationUpgrade} for the resistance it grants.
      */
-    public static final DataComponentType<Unit> RADIATION_SHIELDED = register(
-        "radiation_shielded",
+    public static final DataComponentType<Unit> RADIATION_UPGRADED = register(
+        "radiation_upgraded",
         builder -> builder.persistent(Unit.CODEC).networkSynchronized(StreamCodec.unit(Unit.INSTANCE))
     );
 

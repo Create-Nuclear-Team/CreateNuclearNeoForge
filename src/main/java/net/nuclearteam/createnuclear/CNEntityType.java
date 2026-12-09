@@ -87,10 +87,10 @@ public class CNEntityType {
 
     public static final EntityEntry<IrradiatedDragon> IRRADIATED_DRAGON = CreateNuclear.REGISTRATE
         .<IrradiatedDragon>entity("irradiated_dragon", IrradiatedDragon::new, MobCategory.MONSTER)
-        // Always drops the radiation shielding upgrade template.
+        // Always drops the radiation upgrade template.
         .loot((tb, e) -> tb.add(e, LootTable.lootTable().withPool(LootPool.lootPool()
             .setRolls(ConstantValue.exactly(1))
-            .add(LootItem.lootTableItem(CNItems.RADIATION_SHIELDING_UPGRADE_SMITHING_TEMPLATE.get())))))
+            .add(LootItem.lootTableItem(CNItems.RADIATION_UPGRADE_SMITHING_TEMPLATE.get())))))
         .tag(CNEntityTags.IRRADIATED_IMMUNE.tag)
         .properties(p -> p.sized(6.0f, 5.0f).fireImmune().clientTrackingRange(10))
         .lang("Irradiated Dragon")

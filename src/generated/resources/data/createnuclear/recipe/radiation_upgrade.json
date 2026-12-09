@@ -1,0 +1,9 @@
+{
+  "type": "createnuclear:radiation_upgrade",
+  "addition": {
+    "tag": "c:ingots/lead"
+  },
+  "template": {
+    "item": "createnuclear:radiation_upgrade_smithing_template"
+  }
+}

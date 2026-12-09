@@ -1,4 +1,4 @@
-package net.nuclearteam.createnuclear.content.equipment.armor.shielding;
+package net.nuclearteam.createnuclear.content.equipment.armor.upgrade;
 
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -19,30 +19,30 @@ import net.nuclearteam.createnuclear.CNRecipeTypes;
 import java.util.stream.Stream;
 
 /**
- * Smithing table recipe: template + any armor piece accepted by {@link RadiationShielding#canShield} + addition
- * gives the same piece (enchantments, trim, damage, name... kept) marked as radiation shielded.
+ * Smithing table recipe: template + any armor piece accepted by {@link RadiationUpgrade#canUpgrade} + addition
+ * gives the same piece (enchantments, trim, damage, name... kept) marked as radiation upgraded.
  * <p>
  * The base cannot be expressed as an {@link Ingredient} ("any armor, from any mod"), so it is checked in
  * code; only the template and the addition come from the recipe JSON.
  */
-public class RadiationShieldingRecipe implements SmithingRecipe {
+public class RadiationUpgradeRecipe implements SmithingRecipe {
     final Ingredient template;
     final Ingredient addition;
 
-    public RadiationShieldingRecipe(Ingredient template, Ingredient addition) {
+    public RadiationUpgradeRecipe(Ingredient template, Ingredient addition) {
         this.template = template;
         this.addition = addition;
     }
 
     @Override
     public boolean matches(SmithingRecipeInput input, Level level) {
-        return this.template.test(input.template()) && RadiationShielding.canShield(input.base()) && this.addition.test(input.addition());
+        return this.template.test(input.template()) && RadiationUpgrade.canUpgrade(input.base()) && this.addition.test(input.addition());
     }
 
     @Override
     public ItemStack assemble(SmithingRecipeInput input, HolderLookup.Provider registries) {
         ItemStack result = input.base().copyWithCount(1);
-        result.set(CNDataComponents.RADIATION_SHIELDED, Unit.INSTANCE);
+        result.set(CNDataComponents.RADIATION_UPGRADED, Unit.INSTANCE);
         return result;
     }
 
@@ -50,7 +50,7 @@ public class RadiationShieldingRecipe implements SmithingRecipe {
     @Override
     public ItemStack getResultItem(HolderLookup.Provider registries) {
         ItemStack example = new ItemStack(Items.IRON_CHESTPLATE);
-        example.set(CNDataComponents.RADIATION_SHIELDED, Unit.INSTANCE);
+        example.set(CNDataComponents.RADIATION_UPGRADED, Unit.INSTANCE);
         return example;
     }
 
@@ -61,7 +61,7 @@ public class RadiationShieldingRecipe implements SmithingRecipe {
 
     @Override
     public boolean isBaseIngredient(ItemStack stack) {
-        return RadiationShielding.canShield(stack);
+        return RadiationUpgrade.canUpgrade(stack);
     }
 
     @Override
@@ -71,7 +71,7 @@ public class RadiationShieldingRecipe implements SmithingRecipe {
 
     @Override
     public RecipeSerializer<?> getSerializer() {
-        return CNRecipeTypes.RADIATION_SHIELDING_SERIALIZER.get();
+        return CNRecipeTypes.RADIATION_UPGRADE_SERIALIZER.get();
     }
 
     @Override
@@ -79,25 +79,25 @@ public class RadiationShieldingRecipe implements SmithingRecipe {
         return Stream.of(this.template, this.addition).anyMatch(Ingredient::hasNoItems);
     }
 
-    public static class Serializer implements RecipeSerializer<RadiationShieldingRecipe> {
-        private static final MapCodec<RadiationShieldingRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+    public static class Serializer implements RecipeSerializer<RadiationUpgradeRecipe> {
+        private static final MapCodec<RadiationUpgradeRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Ingredient.CODEC.fieldOf("template").forGetter(r -> r.template),
             Ingredient.CODEC.fieldOf("addition").forGetter(r -> r.addition)
-        ).apply(instance, RadiationShieldingRecipe::new));
+        ).apply(instance, RadiationUpgradeRecipe::new));
 
-        private static final StreamCodec<RegistryFriendlyByteBuf, RadiationShieldingRecipe> STREAM_CODEC = StreamCodec.composite(
+        private static final StreamCodec<RegistryFriendlyByteBuf, RadiationUpgradeRecipe> STREAM_CODEC = StreamCodec.composite(
             Ingredient.CONTENTS_STREAM_CODEC, r -> r.template,
             Ingredient.CONTENTS_STREAM_CODEC, r -> r.addition,
-            RadiationShieldingRecipe::new
+            RadiationUpgradeRecipe::new
         );
 
         @Override
-        public MapCodec<RadiationShieldingRecipe> codec() {
+        public MapCodec<RadiationUpgradeRecipe> codec() {
             return CODEC;
         }
 
         @Override
-        public StreamCodec<RegistryFriendlyByteBuf, RadiationShieldingRecipe> streamCodec() {
+        public StreamCodec<RegistryFriendlyByteBuf, RadiationUpgradeRecipe> streamCodec() {
             return STREAM_CODEC;
         }
     }

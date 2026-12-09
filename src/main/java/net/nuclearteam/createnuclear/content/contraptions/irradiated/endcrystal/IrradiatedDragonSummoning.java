@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
@@ -15,6 +16,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.dimension.end.EndDragonFight;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.EndPodiumFeature;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.SpikeFeature;
+import net.minecraft.world.level.levelgen.feature.configurations.SpikeConfiguration;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.nuclearteam.createnuclear.CNEntityType;
@@ -37,6 +41,10 @@ import java.util.List;
  * {@code EndDragonFight#portalLocation} is private, so the center is derived from the placed crystal
  * instead: it is one of the 4 positions 3 blocks away from it, on the same Y, and must be the bedrock
  * pillar located at {@link EndPodiumFeature#getLocation}.
+ * <p>
+ * Like the vanilla respawn, the sequence rebuilds the obsidian towers one by one and puts a tower
+ * {@link IrradiatedEndCrystal} on each of them (these heal the dragon). The exit portal is closed when the
+ * dragon appears and reopened when it dies (see {@link #onDragonRemoved}).
  */
 public final class IrradiatedDragonSummoning {
 
@@ -52,6 +60,15 @@ public final class IrradiatedDragonSummoning {
     private static final int[] LANDING_RADII = {18, 14, 10};
     private static final int LANDING_ANGLES = 8;
     private static final int MAX_LANDING_HEIGHT_DIFF = 6;
+
+    /** Sequence tick at which the first tower is rebuilt (vanilla waits 100 ticks too). */
+    static final int TOWERS_START_TICK = 100;
+    /** Ticks spent on each tower: the beams aim at it, then it is rebuilt on the last tick (as in vanilla). */
+    static final int TICKS_PER_TOWER = 40;
+    /** Ticks between the last tower and the crystals shattering, beams aimed at the summon point. */
+    static final int DRAGON_CHARGE_TICKS = 60;
+    /** Half size of the box cleared around a tower top before rebuilding it (vanilla value). */
+    private static final int TOWER_CLEAR_RADIUS = 10;
 
     private IrradiatedDragonSummoning() {}
 
@@ -109,14 +126,83 @@ public final class IrradiatedDragonSummoning {
      * dragon alive.
      */
     private static boolean isFightInProgress(ServerLevel level, BlockPos center) {
+        return isVanillaFightInProgress(level, center) || isIrradiatedDragonAlive(level);
+    }
+
+    /** A vanilla dragon alive, or a vanilla respawn running (vanilla crystals beaming). */
+    private static boolean isVanillaFightInProgress(ServerLevel level, BlockPos center) {
         if (!level.getDragons().isEmpty())
             return true;
-        boolean vanillaRespawning = !level.getEntitiesOfClass(EndCrystal.class,
+        return !level.getEntitiesOfClass(EndCrystal.class,
             new AABB(center).inflate(VANILLA_SEQUENCE_RADIUS, level.getHeight(), VANILLA_SEQUENCE_RADIUS),
             c -> c.getBeamTarget() != null).isEmpty();
-        if (vanillaRespawning)
-            return true;
-        return isIrradiatedDragonAlive(level);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Towers
+    // ---------------------------------------------------------------------------------------------
+
+    static List<SpikeFeature.EndSpike> getTowers(ServerLevel level) {
+        return SpikeFeature.getSpikesForLevel(level);
+    }
+
+    /** Block the beams aim at while a tower is being rebuilt (where its crystal will float). */
+    static BlockPos getTowerTop(SpikeFeature.EndSpike tower) {
+        return new BlockPos(tower.getCenterX(), tower.getHeight() + 1, tower.getCenterZ());
+    }
+
+    /**
+     * Rebuilds a tower like {@code DragonRespawnAnimation.SUMMONING_PILLARS}, then replaces the vanilla
+     * crystal {@link SpikeFeature} puts on top by a tower {@link IrradiatedEndCrystal}.
+     */
+    static void rebuildTower(ServerLevel level, SpikeFeature.EndSpike tower) {
+        int x = tower.getCenterX();
+        int z = tower.getCenterZ();
+        int height = tower.getHeight();
+
+        // Crystals left over from a previous fight: explosions cannot destroy irradiated crystals.
+        for (IrradiatedEndCrystal old : level.getEntitiesOfClass(IrradiatedEndCrystal.class, tower.getTopBoundingBox()))
+            old.discard();
+
+        for (BlockPos pos : BlockPos.betweenClosed(
+            x - TOWER_CLEAR_RADIUS, height - TOWER_CLEAR_RADIUS, z - TOWER_CLEAR_RADIUS,
+            x + TOWER_CLEAR_RADIUS, height + TOWER_CLEAR_RADIUS, z + TOWER_CLEAR_RADIUS))
+            level.removeBlock(pos, false);
+        level.explode(null, x + 0.5, height, z + 0.5, 5.0f, Level.ExplosionInteraction.BLOCK);
+
+        SpikeConfiguration config = new SpikeConfiguration(false, List.of(tower), null);
+        Feature.END_SPIKE.place(config, level, level.getChunkSource().getGenerator(), RandomSource.create(),
+            new BlockPos(x, 45, z));
+
+        for (EndCrystal vanilla : level.getEntitiesOfClass(EndCrystal.class, tower.getTopBoundingBox()))
+            vanilla.discard();
+        BlockPos top = getTowerTop(tower);
+        IrradiatedEndCrystal crystal = new IrradiatedEndCrystal(level, top.getX() + 0.5, top.getY(), top.getZ() + 0.5);
+        crystal.setTowerCrystal(true);
+        level.addFreshEntity(crystal);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Exit portal
+    // ---------------------------------------------------------------------------------------------
+
+    private static void setExitPortalActive(ServerLevel level, boolean active) {
+        EndDragonFight fight = level.getDragonFight();
+        if (fight != null)
+            fight.spawnExitPortal(active);
+    }
+
+    /**
+     * Called when an irradiated dragon is removed for good (killed, {@code /kill}, discarded; not when its
+     * chunk unloads). Reopens the exit portal unless another fight still needs it closed.
+     */
+    public static void onDragonRemoved(ServerLevel level) {
+        if (level.dimension() != Level.END)
+            return;
+        BlockPos center = EndPodiumFeature.getLocation(BlockPos.ZERO);
+        if (isVanillaFightInProgress(level, center) || isIrradiatedDragonAlive(level))
+            return;
+        setExitPortalActive(level, true);
     }
 
     /** Called by the leader crystal once the 4 crystals have shattered. */
@@ -142,7 +228,8 @@ public final class IrradiatedDragonSummoning {
 
     /**
      * Spawns the dragon flying above the portal, centered on the point the beams converge on; it then
-     * glides to a landing spot on the island (see {@link IrradiatedDragon#startArrival}).
+     * glides to a landing spot on the island (see {@link IrradiatedDragon#startArrival}). The exit
+     * portal closes until the dragon dies.
      */
     private static void spawnIrradiatedDragon(ServerLevel level, BlockPos center) {
         IrradiatedDragon dragon = CNEntityType.IRRADIATED_DRAGON.create(level);
@@ -158,7 +245,9 @@ public final class IrradiatedDragonSummoning {
         dragon.setYBodyRot(yaw);
         dragon.finalizeSpawn(level, level.getCurrentDifficultyAt(center), MobSpawnType.EVENT, null);
         dragon.startArrival(landing);
-        level.addFreshEntity(dragon);
+        if (!level.addFreshEntity(dragon))
+            return;
+        setExitPortalActive(level, false);
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, summonPoint.x, summonPoint.y, summonPoint.z, 1, 0, 0, 0, 0);
     }
 

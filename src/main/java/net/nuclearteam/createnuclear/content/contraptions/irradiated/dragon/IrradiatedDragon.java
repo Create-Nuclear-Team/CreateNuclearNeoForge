@@ -37,6 +37,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.nuclearteam.createnuclear.CNEffects;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.endcrystal.IrradiatedDragonSummoning;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.endcrystal.IrradiatedEndCrystal;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -60,6 +62,8 @@ import java.util.List;
  *     <li>Boss bar, phase 3 radiation aura (2 blocks), 5 attacks timed on the animation markers.</li>
  *     <li>Arrival: spawns flying above the portal, glides to a landing spot, lands, then fights on the ground.
  *     There is no in-fight flight AI.</li>
+ *     <li>Healed by the nearest tower crystal, like the vanilla dragon (see {@link #tickCrystalHealing}).</li>
+ *     <li>The exit portal stays closed while it is alive (see {@link #remove}).</li>
  * </ul>
  * GeckoLib instruction keyframes are only fired client-side: gameplay timings are driven by server ticks
  * matching the animation file, the keyframes only drive cosmetics (see {@link #handleInstruction}).
@@ -87,6 +91,14 @@ public class IrradiatedDragon extends Monster implements GeoEntity {
     private static final double ARRIVAL_SPEED = 0.5;
     /** Safety net: land anyway if the landing spot cannot be reached. */
     private static final int ARRIVAL_TIMEOUT_TICKS = 400;
+    /**
+     * Range in which a tower crystal can heal the dragon. The dragon fights on the ground while towers are
+     * ~42 blocks away from the portal and up to ~40 blocks high, so unlike vanilla (32) it covers the island.
+     */
+    private static final double CRYSTAL_HEAL_RANGE = 128.0;
+    /** Vanilla heals 1 HP every 10 ticks. */
+    private static final int CRYSTAL_HEAL_INTERVAL = 10;
+    private static final float CRYSTAL_HEAL_AMOUNT = 1.0f;
 
     public enum Attack {
         NONE("", 0), BREATH("breath", 48), FALLOUT("fallout", 36), SHOCKWAVE("slam", 44), SUMMON("summon", 52), BITE("bite", 16);
@@ -113,6 +125,9 @@ public class IrradiatedDragon extends Monster implements GeoEntity {
     @Nullable
     private Vec3 landingSpot;
     private int arrivalTicks;
+    /** Tower crystal currently healing the dragon. */
+    @Nullable
+    private IrradiatedEndCrystal healingCrystal;
 
     public IrradiatedDragon(EntityType<? extends IrradiatedDragon> type, Level level) {
         super(type, level);
@@ -227,6 +242,8 @@ public class IrradiatedDragon extends Monster implements GeoEntity {
             return;
         }
         this.updatePhase();
+        if (this.isAlive())
+            this.tickCrystalHealing();
         this.tickAttack();
         this.tickFallout();
         if (this.getPhase() >= 3 && this.tickCount % 20 == 0)
@@ -254,6 +271,34 @@ public class IrradiatedDragon extends Monster implements GeoEntity {
             this.yBodyRot = yaw;
             this.yHeadRot = yaw;
         }
+    }
+
+    /** Every 10 ticks, picks the nearest tower crystal and heals from it; its beam follows the dragon. */
+    private void tickCrystalHealing() {
+        if (this.healingCrystal != null && (this.healingCrystal.isRemoved() || this.healingCrystal.isBusy()))
+            this.healingCrystal = null;
+        if (this.tickCount % CRYSTAL_HEAL_INTERVAL == 0) {
+            this.healingCrystal = this.findNearestTowerCrystal();
+            if (this.healingCrystal != null)
+                this.heal(CRYSTAL_HEAL_AMOUNT);
+        }
+        if (this.healingCrystal != null)
+            this.healingCrystal.healBeamAt(BlockPos.containing(this.getX(), this.getY() + this.getBbHeight() / 2.0, this.getZ()));
+    }
+
+    @Nullable
+    private IrradiatedEndCrystal findNearestTowerCrystal() {
+        IrradiatedEndCrystal nearest = null;
+        double nearestDist = Double.MAX_VALUE;
+        for (IrradiatedEndCrystal crystal : this.level().getEntitiesOfClass(IrradiatedEndCrystal.class,
+            this.getBoundingBox().inflate(CRYSTAL_HEAL_RANGE), c -> c.isTowerCrystal() && !c.isBusy())) {
+            double dist = crystal.distanceToSqr(this);
+            if (dist < nearestDist) {
+                nearest = crystal;
+                nearestDist = dist;
+            }
+        }
+        return nearest;
     }
 
     private void updatePhase() {
@@ -511,6 +556,17 @@ public class IrradiatedDragon extends Monster implements GeoEntity {
     public void setCustomName(@Nullable Component name) {
         super.setCustomName(name);
         this.bossEvent.setName(this.getDisplayName());
+    }
+
+    /**
+     * Reopens the exit portal when the dragon is gone for good: killed (end of the death animation),
+     * {@code /kill}, or discarded. Chunk unloading does not count ({@code shouldDestroy} is false).
+     */
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        super.remove(reason);
+        if (reason.shouldDestroy() && this.level() instanceof ServerLevel serverLevel)
+            IrradiatedDragonSummoning.onDragonRemoved(serverLevel);
     }
 
     /** The exit portal is right under the arrival path: never get teleported by it. */

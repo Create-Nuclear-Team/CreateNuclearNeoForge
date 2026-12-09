@@ -13,8 +13,10 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.feature.SpikeFeature;
 import net.nuclearteam.createnuclear.CNEntityType;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -25,6 +27,7 @@ import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -32,7 +35,10 @@ import java.util.Optional;
  * <p>
  * Only players can damage it. When destroyed it plays {@code shatter} and is discarded once the
  * animation is over. During the summoning sequence (see {@link IrradiatedDragonSummoning}) it plays
- * {@code activate}, fires a beam at the exit portal, then shatters.
+ * {@code activate}, beams at the sky, then at each obsidian tower while it is rebuilt, then shatters.
+ * <p>
+ * Tower crystals are put on the towers by the sequence: they heal the irradiated dragon, which drives
+ * their beam (see {@link #healBeamAt}).
  * <p>
  * GeckoLib instruction keyframes ({@code beam}, {@code shatter}) are only fired client-side, so all
  * gameplay timings are driven by server ticks matching the animation file; the keyframes are only used
@@ -50,7 +56,7 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
 
     /** "beam" keyframe of the activate animation (2.0833 s). */
     public static final int BEAM_TICK = 42;
-    /** Length of the activate animation (3 s). */
+    /** Length of the activate animation (3 s), after which the crystal goes back to idle while beaming. */
     public static final int ACTIVATE_LENGTH = 60;
     /** "shatter" keyframe of the shatter animation (0.2917 s). */
     public static final int SHATTER_BURST_TICK = 6;
@@ -74,6 +80,10 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
     private boolean summonLeader;
     /** Ticks since a player destroyed the crystal, -1 when intact. */
     private int shatterTicks = -1;
+    /** Placed on top of an obsidian tower: heals the irradiated dragon. */
+    private boolean towerCrystal;
+    /** Ticks before the heal beam is cleared if the dragon stops refreshing it. */
+    private int healBeamTimeout;
 
     public IrradiatedEndCrystal(EntityType<? extends IrradiatedEndCrystal> type, Level level) {
         super(type, level);
@@ -101,6 +111,9 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
         if (!(level() instanceof ServerLevel serverLevel))
             return;
 
+        if (towerCrystal)
+            tickTower(serverLevel);
+
         if (summonTicks >= 0) {
             tickSummoning(serverLevel);
         } else if (shatterTicks >= 0) {
@@ -111,19 +124,35 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
         }
     }
 
+    /**
+     * Summoning sequence, modeled on {@code DragonRespawnAnimation}: activate, beam at the summon point,
+     * beam at each tower while the leader rebuilds it, beam at the summon point again, shatter, dragon.
+     */
     private void tickSummoning(ServerLevel level) {
+        List<SpikeFeature.EndSpike> towers = IrradiatedDragonSummoning.getTowers(level);
+        int towersEnd = IrradiatedDragonSummoning.TOWERS_START_TICK + towers.size() * IrradiatedDragonSummoning.TICKS_PER_TOWER;
+        int shatterStart = towersEnd + IrradiatedDragonSummoning.DRAGON_CHARGE_TICKS;
+
         if (summonTicks == 0) {
             triggerAnim(CONTROLLER, ANIM_ACTIVATE);
             level.playSound(null, getX(), getY(), getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 2.0f, 0.6f);
-        } else if (summonTicks == BEAM_TICK && summonCenter != null) {
+        } else if ((summonTicks == BEAM_TICK || summonTicks == towersEnd) && summonCenter != null) {
             setBeamTarget(IrradiatedDragonSummoning.getSummonPoint(summonCenter));
             level.playSound(null, getX(), getY(), getZ(), SoundEvents.END_PORTAL_FRAME_FILL, SoundSource.HOSTILE, 2.0f, 0.5f);
-        } else if (summonTicks == ACTIVATE_LENGTH) {
+        } else if (summonTicks >= IrradiatedDragonSummoning.TOWERS_START_TICK && summonTicks < towersEnd) {
+            int elapsed = summonTicks - IrradiatedDragonSummoning.TOWERS_START_TICK;
+            SpikeFeature.EndSpike tower = towers.get(elapsed / IrradiatedDragonSummoning.TICKS_PER_TOWER);
+            int step = elapsed % IrradiatedDragonSummoning.TICKS_PER_TOWER;
+            if (step == 0)
+                setBeamTarget(IrradiatedDragonSummoning.getTowerTop(tower));
+            else if (step == IrradiatedDragonSummoning.TICKS_PER_TOWER - 1 && summonLeader)
+                IrradiatedDragonSummoning.rebuildTower(level, tower);
+        } else if (summonTicks == shatterStart) {
             setBeamTarget(null);
             triggerAnim(CONTROLLER, ANIM_SHATTER);
-        } else if (summonTicks == ACTIVATE_LENGTH + SHATTER_BURST_TICK) {
+        } else if (summonTicks == shatterStart + SHATTER_BURST_TICK) {
             shatterBurst(level);
-        } else if (summonTicks >= ACTIVATE_LENGTH + SHATTER_LENGTH) {
+        } else if (summonTicks >= shatterStart + SHATTER_LENGTH) {
             if (summonLeader && summonCenter != null)
                 IrradiatedDragonSummoning.onSequenceFinished(level, summonCenter);
             discard();
@@ -156,6 +185,33 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
     }
 
     // ---------------------------------------------------------------------------------------------
+    // Tower crystal
+    // ---------------------------------------------------------------------------------------------
+
+    public boolean isTowerCrystal() {
+        return towerCrystal;
+    }
+
+    public void setTowerCrystal(boolean towerCrystal) {
+        this.towerCrystal = towerCrystal;
+    }
+
+    /** Called every tick by the dragon this crystal heals; the beam goes away a few ticks after the last call. */
+    public void healBeamAt(BlockPos target) {
+        setBeamTarget(target);
+        healBeamTimeout = 5;
+    }
+
+    private void tickTower(ServerLevel level) {
+        if (healBeamTimeout > 0 && --healBeamTimeout == 0)
+            setBeamTarget(null);
+        // A vanilla respawn rebuilt this tower and put its own crystal here: leave it the spot.
+        if (tickCount % 20 == 0 && !isBusy()
+            && !level.getEntitiesOfClass(EndCrystal.class, getBoundingBox().inflate(1.0)).isEmpty())
+            discard();
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // Damage
     // ---------------------------------------------------------------------------------------------
 
@@ -182,6 +238,7 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
             return false;
         if (!level().isClientSide) {
             shatterTicks = 0;
+            setBeamTarget(null);
             triggerAnim(CONTROLLER, ANIM_SHATTER);
         }
         return true;
@@ -223,8 +280,11 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
         }
         if (shatterTicks >= 0)
             tag.putInt("ShatterTicks", shatterTicks);
+        if (towerCrystal)
+            tag.putBoolean("Tower", true);
         BlockPos beam = getBeamTarget();
-        if (beam != null)
+        // The heal beam of a tower crystal is driven by the dragon, it is not saved.
+        if (beam != null && !towerCrystal)
             tag.put("BeamTarget", NbtUtils.writeBlockPos(beam));
     }
 
@@ -239,6 +299,7 @@ public class IrradiatedEndCrystal extends Entity implements GeoEntity {
         }
         if (tag.contains("ShatterTicks"))
             shatterTicks = tag.getInt("ShatterTicks");
+        towerCrystal = tag.getBoolean("Tower");
         NbtUtils.readBlockPos(tag, "BeamTarget").ifPresent(this::setBeamTarget);
     }
 
