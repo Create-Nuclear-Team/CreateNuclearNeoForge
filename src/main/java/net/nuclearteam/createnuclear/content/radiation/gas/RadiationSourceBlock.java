@@ -14,9 +14,15 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * WIP / debug : source de gaz radioactif. Clic droit pour changer la force (1..15).
- * Se ré-enregistre toutes les secondes via un scheduled tick (sauvegardé avec le monde),
- * donc la source survit au rechargement alors que le manager est en mémoire.
+ * WIP / debug: radioactive gas source. Right-click to change the strength (1..15).
+ * <p>
+ * Registration with {@link RadiationGasManager}: onPlace (placement and strength change,
+ * called on every state change of the block), onRemove (removal). Sources are saved
+ * by the manager (SavedData).
+ * <p>
+ * The scheduled tick that re-registers every second has been redundant since then: it acts as a
+ * migration for prototype worlds (sources not yet in the save) and costs nothing (same strength =
+ * no write). To be decided in task 5, together with the registration of emitters.
  */
 public class RadiationSourceBlock extends Block {
     public static final IntegerProperty STRENGTH = IntegerProperty.create("strength", 1, RadiationGasBlock.MAX_CONCENTRATION);
@@ -35,21 +41,21 @@ public class RadiationSourceBlock extends Block {
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         if (level instanceof ServerLevel server) {
-            RadiationGasManager.get(server).setSource(pos, state.getValue(STRENGTH));
+            RadiationGasManager.get(server).setSource(server, pos, state.getValue(STRENGTH));
             server.scheduleTick(pos, this, REFRESH_TICKS);
         }
     }
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        RadiationGasManager.get(level).setSource(pos, state.getValue(STRENGTH));
+        RadiationGasManager.get(level).setSource(level, pos, state.getValue(STRENGTH));
         level.scheduleTick(pos, this, REFRESH_TICKS);
     }
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock()) && level instanceof ServerLevel server)
-            RadiationGasManager.get(server).removeSource(pos);
+            RadiationGasManager.get(server).removeSource(server, pos);
         super.onRemove(state, level, pos, newState, movedByPiston);
     }
 

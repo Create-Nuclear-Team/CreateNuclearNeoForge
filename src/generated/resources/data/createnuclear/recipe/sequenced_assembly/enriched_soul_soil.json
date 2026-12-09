@@ -1,0 +1,34 @@
+{
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "minecraft:soul_soil"
+  },
+  "loops": 5,
+  "results": [
+    {
+      "chance": 120.0,
+      "id": "createnuclear:enriched_soul_soil"
+    }
+  ],
+  "sequence": [
+    {
+      "type": "create:deploying",
+      "ingredients": [
+        {
+          "item": "minecraft:soul_soil"
+        },
+        {
+          "item": "createnuclear:yellowcake"
+        }
+      ],
+      "results": [
+        {
+          "id": "minecraft:soul_soil"
+        }
+      ]
+    }
+  ],
+  "transitional_item": {
+    "id": "minecraft:soul_soil"
+  }
+}

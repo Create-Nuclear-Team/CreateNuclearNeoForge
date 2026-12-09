@@ -8,6 +8,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EntityType;
@@ -24,10 +25,16 @@ import net.nuclearteam.createnuclear.*;
 import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
 import net.nuclearteam.createnuclear.api.radiation.IRadiationSource;
 import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
+import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
+import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
+import net.nuclearteam.createnuclear.content.radiation.telemetry.ContagionTelemetry;
+import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTelemetry;
 import net.nuclearteam.createnuclear.foundation.utility.ConfigValueResolver;
 import net.nuclearteam.createnuclear.foundation.utility.InventoryHashUtil;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
+import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
 
+import javax.annotation.Nullable;
 import java.util.*;
 
 @EventBusSubscriber(modid = CreateNuclear.MOD_ID)
@@ -88,9 +95,37 @@ public class RadiationCapability {
         }
     }
 
-    public static void applyContagion(LivingEntity entity, double doseValue, int durationTicks) {
-        RadiationCapability cap = entity.getData(CNAttachmentTypes.RADIATION);
-        cap.setContagionDose(doseValue);
+    /**
+     * Contagion from a block or fluid source (uranium fluid, campfire, fan, pipe leak).
+     * Replaces any active contagion: dose and duration are not added up.
+     */
+    public static void applyContagion(LivingEntity target, double dose, int durationTicks, ContagionOrigin origin) {
+        applyContagion(target, dose, durationTicks, origin, null);
+    }
+
+    /**
+     * Contagion passed on by an irradiated entity ({@code RadiationEffect}).
+     * Replaces any active contagion: dose and duration are not added up.
+     *
+     * @param carrier the irradiated entity passing it on
+     */
+    public static void applyContagion(LivingEntity target, double dose, int durationTicks, LivingEntity carrier) {
+        applyContagion(target, dose, durationTicks, ContagionOrigin.ENTITY, carrier);
+    }
+
+    private static void applyContagion(LivingEntity target, double dose, int durationTicks, ContagionOrigin origin, @Nullable LivingEntity carrier) {
+        // Same guard as tickRadiation, before getData: an entity that cannot be irradiated would keep the
+        // contagion unused and frozen (its ticks only run down in tickRadiation), then receive it later
+        // (armor removed, blacklist changed).
+        if (!canBeIrradiated(target)) return;
+
+        RadiationCapability cap = target.getData(CNAttachmentTypes.RADIATION);
+        // Telemetry, server side only: the fan and the campfire also run on the client.
+        // Read before overwriting, to tell a new contagion from a refresh.
+        if (!target.level().isClientSide && RadiationTelemetry.isRecording()) {
+            ContagionTelemetry.onContagion(target, carrier, origin, dose, durationTicks, cap.getContagionTicks() > 0);
+        }
+        cap.setContagionDose(dose);
         cap.setContagionTicks(durationTicks);
     }
 
@@ -126,12 +161,24 @@ public class RadiationCapability {
         }
 
         double contagionDose = cap.getContagionTicks() > 0 ? cap.getContagionDose() : 0;
+        double itemRadiation = cap.getRadiation();
+        double biomeRadiation = getRawBiomeRadiation(biomeKey);
+        double gasDose = getGasDose(entity, level);
 
-        double totalRaw = cap.getRadiation() + getRawBiomeRadiation(biomeKey) + contagionDose;
+        double totalRaw = itemRadiation + biomeRadiation + contagionDose + gasDose;
         double resistance = getRadiationResistance(entity);
         double totalRadiation = totalRaw * (1.0 - resistance);
+        int amp = getAmplifier(totalRadiation); // computed once, shared by telemetry and the effect
 
-        applyEffects(entity, totalRadiation);
+        // Telemetry: one field read outside a session. The previous level is read from the current
+        // effect, before applyEffects replaces it.
+        if (RadiationTelemetry.isRecording()) {
+            MobEffectInstance current = entity.getEffect(CNEffects.RADIATION);
+            int previousAmp = current != null ? current.getAmplifier() : -1;
+            RadiationTelemetry.onExposure(entity, previousAmp, amp, new RadiationTelemetry.Dose(itemRadiation, biomeRadiation, contagionDose, gasDose, resistance, totalRadiation));
+        }
+
+        applyEffects(entity, amp);
     }
 
     private static double computeItemRadiation(Player player) {
@@ -182,8 +229,12 @@ public class RadiationCapability {
         List<? extends String> source = CNConfigs.server().radiation.configuredLists.getEntityBlackList();
         if (source != cachedBlacklistSource) {
             Set<EntityType<?>> resolved = new HashSet<>();
-            ConfigValueResolver.loadValuesInSet(source, resolved,
-                    entry -> BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.tryParse(entry)));
+            // getOptional, not get: the entity type registry is defaulted, so get() returns minecraft:pig for
+            // an unknown id. A typo would silently blacklist pigs instead of being logged by the resolver.
+            ConfigValueResolver.loadValuesInSet(source, resolved, entry -> {
+                ResourceLocation id = ResourceLocation.tryParse(entry);
+                return id == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+            });
             cachedBlacklist = resolved;
             cachedBlacklistSource = source;
         }
@@ -197,17 +248,42 @@ public class RadiationCapability {
         return Mth.clamp(resistance, 0.0, 1.0);
     }
 
-    private static void applyEffects(LivingEntity entity, double radiation) {
-        if (radiation <= 0) {
+    /**
+     * Radiation effect amplifier for a given radiation value, following the configured thresholds
+     * ({@code radiation_level_1..3} and {@code amplifier_level_0..3}).
+     * <p>
+     * Shared by {@link #tickRadiation} (then {@link #applyEffects}) and the debug command ({@code /cn radiationGas profile}),
+     * so both always agree.
+     * <p>
+     * Levels: above 0 -> {@code amplifier_level_0} (Radiation I); from {@code radiation_level_1} ->
+     * {@code amplifier_level_1} (II); from {@code radiation_level_2} -> III; from {@code radiation_level_3} -> IV.
+     * <p>
+     * Note: any value above 0 applies an effect, even a tiny one (e.g. the edge of a gas cloud).
+     * Whether a "no effect" zone is needed is a balancing question (task 3).
+     *
+     * @param radiation total radiation, after resistance
+     * @return the amplifier to apply, or -1 if no effect should be applied
+     */
+    public static int getAmplifier(double radiation) {
+        if (radiation <= 0) return -1;
+
+        CRadiation config = CNConfigs.server().radiation;
+        if (radiation < config.radiationLevel1.get()) return config.amplifierLevel0.get();
+        if (radiation < config.radiationLevel2.get()) return config.amplifierLevel1.get();
+        if (radiation < config.radiationLevel3.get()) return config.amplifierLevel2.get();
+        return config.amplifierLevel3.get();
+    }
+
+    /**
+     * Applies, refreshes or removes the Radiation effect.
+     *
+     * @param amp amplifier from {@link #getAmplifier}, -1 to remove the effect
+     */
+    private static void applyEffects(LivingEntity entity, int amp) {
+        if (amp < 0) {
             entity.removeEffect(CNEffects.RADIATION);
             return;
         }
-
-        int amp;
-        if (radiation < CNConfigs.server().radiation.radiationLevel1.get()) amp = CNConfigs.server().radiation.amplifierLevel0.get();
-        else if (radiation < CNConfigs.server().radiation.radiationLevel2.get()) amp = CNConfigs.server().radiation.amplifierLevel1.get();
-        else if (radiation < CNConfigs.server().radiation.radiationLevel3.get()) amp = CNConfigs.server().radiation.amplifierLevel2.get();
-        else amp = CNConfigs.server().radiation.amplifierLevel3.get();
 
         MobEffectInstance current = entity.getEffect(CNEffects.RADIATION);
 
@@ -219,6 +295,27 @@ public class RadiationCapability {
         if (current == null || current.getDuration() <= 40) {
             entity.addEffect(new MobEffectInstance(CNEffects.RADIATION, 100, amp, true, true));
         }
+    }
+
+    /**
+     * Dose received from the radioactive gas (see {@link RadiationGasExposure}), added to {@code totalRaw}
+     * like items, biome and contagion: resistance and config thresholds apply to it automatically.
+     * <p>
+     * Players are always affected; mobs too unless {@code gas_affects_mobs} is off.
+     * The gas manager only exists on the server, hence the {@link ServerLevel} check.
+     * <p>
+     * Exclusions handled upstream by {@link #canBeIrradiated} (gas and every other source alike):
+     * the {@code createnuclear:irradiated_immune} entity tag for specific mobs, and {@code entity_blacklist}.
+     * It also returns false when {@code enabled_item_radiation} is off, so that option disables the gas
+     * too (it acts as the global radiation switch).
+     *
+     * @return 0 if the entity is not affected, otherwise the gas dose before resistance
+     */
+    private static double getGasDose(LivingEntity entity, Level level) {
+        if (!(level instanceof ServerLevel server)) return 0;
+        // Players are always affected; mobs only if the config allows it
+        if (!(entity instanceof Player) && !CNConfigs.server().radiation.gasAffectsMobs.get()) return 0;
+        return RadiationGasExposure.getDose(server, entity);
     }
 
     @Override

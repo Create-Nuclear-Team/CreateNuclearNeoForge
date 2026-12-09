@@ -44,6 +44,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.nuclearteam.createnuclear.CNBlockEntityTypes;
 import net.nuclearteam.createnuclear.CNEffects;
+import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import org.jetbrains.annotations.Nullable;
 
@@ -88,7 +89,7 @@ public class EnrichingCampfireBlock extends BaseEntityBlock implements SimpleWat
     @Override
     public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
         if (state.getValue(LIT) && entity instanceof LivingEntity livingEntity) {
-            RadiationCapability.applyContagion(livingEntity, CAMPFIRE_DOSE, 100);
+            RadiationCapability.applyContagion(livingEntity, CAMPFIRE_DOSE, 100, ContagionOrigin.CAMPFIRE);
         }
         super.entityInside(state, level, pos, entity);
     }

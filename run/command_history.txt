@@ -1,53 +1,25 @@
-/tp 121.53 37.00 413.49
-/effect give Dev minecraft:night_vision infinite 255 false
-/weather clear
-/time set day
-/kill @e[type=!minecraft:player]d
-/kill @e[type=!minecraft:player]
-/tp 127 -53 419
-/data get block
-/data get block 20481028 129 20481029
-/data get block 111 -55 448
-/effect give Dev createnuclear:iodine infinite 255 true
-/time set day
-/weather clear
-/playsound createnuclear:reacteur/activation
-/playsound createnuclear:reacteur/activation block Dev -495.46 68.45 491.00 255
-/playsound createnuclear:reacteur/activation block Dev -495.46 68.45 491.00 255 1
-/playsound createnuclear:reacteur/activation master Dev -495.46 68.45 491.00 255 1
-/playsound createnuclear:reacteur/activation master Dev ~ ~ ~ 255 1
-/playsound createnuclear:reacteur/activation master Dev ~ ~ ~ 255 2 1
-/playsound createnuclear:reacteur/running master Dev ~ ~ ~ 255 2 1
-/effect give Dev createnuclear:iodine infinite 255 true
-/gamerule keepInventory true
-/kill
-/effect give Dev createnuclear:iodine infinite 255 true
-/time set day
-/effect give Dev createnuclear:iodine infinite 255 true
-/give Dev minecraft:debug_stick
-/time set day
-/gamerule spawnChunkRadius 0
-/gamerule spawnRadius 0
-/effect clear
-/gamerule spawnRadius 0
-/gamerule spawnChunkRadius 0
-/kill @e[type=!minecraft:player]
-/effect clear
-/create clone
-/cn
-/cn radiationInfo
-/cn radiationInfo Dev
-/create util angle Dev pitch 12
-/cn radiationInfo Dev
-/cn radiationInfo @e[type=!minecraft:player]
-/cn
-/cn radiationInfo Dev
-/cn radiationInfo 3cb8a2a6-18a8-41e8-aada-5f16532a85bb
-/cn radiationInfo @e[type=!minecraft:player]
-/time set day
-/effect clear
-/effect give Dev createnuclear:radiation
-/effect give Dev createnuclear:radiation 300 255
+/cn telemetry stop
+/cn telemetry start
+/cn telemetry stats reactor
+/cn telemetry stop
+/cn telemetry level reactor health error
+/cn telemetry start
+/cn telemetry status
+/cn telemetry stats
+/cn telemetry stop
+/cn telemetry start
+/cn telemetry stop
+/cn telemetry start
+/cn telemetry stop
+/cn telemetry start
+/cn telemetry level reactor assembly debug
+/cn telemetry start
+/cn telemetry level reactor assembly warn
+/cn telemetry stop
+/cn telemetry start
+/cn telemetry stop
+/cn telemetry start
+/cn telemetry stop
 /setblock -871 63 598 createnuclear:radiation_gas
 /setblock 8 -60 9 createnuclear:radiation_gas
 /data get block 8 -60 9
@@ -56,3 +28,74 @@
 /create rainbowDebug true
 /tick freeze
 /tick unfreeze
+/time set day
+/tick freeze
+/tick unfreeze
+/cn radiationGas
+/cn radiationGas 70 -51 -60
+/cn radiationGas
+/cn radiationGas 68 -60 -58
+/cn radiationGas 68 -60 -59
+/cn radiationGas 68 -60 -57
+/cn radiationGas 70 -61 -60
+/cn radiationGas 70 -59 -60
+/fill ~-20 ~-5 ~-20 ~20 ~10 ~20 air replace createnuclear:radiation_gas
+/fill ~-20 ~-5 ~-20 ~20 ~10 ~20 minecraft:grass_block replace createnuclear:radiation_gas
+/cn radiationGas
+/cn radiationGas ~ ~-1 ~
+/cn radiationGas ~ ~ ~
+/cn radiationGas ~ ~1 ~
+/cn radiationGas ~ ~2 ~
+/cn radiationGas ~ ~1 ~
+/tick sprint 300d
+/tick sprint stop
+/time set day
+/cn radiationGas ~ ~1 ~
+/cn radiationGas profile 60
+/cn radiationGas profile 1
+/cn radiationGas profile 15
+/tick freeze
+/tick unfreeze
+/cn radiationGas profile 15
+/cn radiationGas profile 5
+/cn radiationGas profile 15
+/weather clear
+/tp @e ~ ~ ~
+/time set day
+/gamerule doDaylightCycle false
+/tick sprint 300d
+/tick sprint stop
+/tp @e ~ ~ ~
+/cn telemetry modules
+/cn telemetry start 120 radiation
+/cn telemetry stop
+/tp @e ~ ~ ~
+/cn telemetry start 60 radiation
+/tp @e ~ ~ ~
+/cn telemetry stop
+/tp @e ~ ~ ~
+/cn telemetry level radiation gas debug
+/cn telemetry start 120 radiation
+/cn telemetry stop
+/cn telemetry level radiation gas info
+/cn telemetry start 120 radiation
+/cn telemetry stop
+/cn telemetry start 3000 radiation
+/weather clear
+/cn telemetry stop
+/execute as @e[nbt={active_effects:[{id:"createnuclear:radiation"}]}] run say irradiated
+/cn telemetry start 200 radiation
+/summon zombie ~ ~ ~ {Invulnerable:1b,PersistenceRequired:1b}
+/cn telemetry stop
+/cn telemetry start 300 radiation
+/cn telemetry stop
+/cn radiationGas profile
+/cn radiationInfo
+/cn radiationInfo Dev
+/cn radiationGas ~ ~ ~
+/cn radiationGas profile 15
+/cn radiationGas profile 10
+/weather clear
+/time set day
+/cn radiationInfo
+/cn radiationInfo Dev

@@ -1,0 +1,107 @@
+package net.nuclearteam.createnuclear.infrastructure.command;
+
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.builder.ArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
+import net.nuclearteam.createnuclear.content.radiation.gas.*;
+import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
+
+import java.util.Locale;
+
+/**
+ * Debug: shows the radioactive gas concentration on a block (actual decimal value,
+ * display level 0..15 and active overlap mode), with the exposure and dose it would give.
+ * If the command is run by a living entity, also shows its actual exposure
+ * (max of feet / eyes, see {@link RadiationGasExposure#getExposurePercent}).
+ * <p>
+ * Useful because the gas is invisible and does not exist as a block: F3 cannot read it.
+ * <ul>
+ *   <li>{@code /cn radiationGas}: block at the feet of whoever runs the command;</li>
+ *   <li>{@code /cn radiationGas <x y z>}: given block (must be loaded);</li>
+ *   <li>{@code /cn radiationGas profile <strength>}: theoretical profile of a source, distance by distance.</li>
+ * </ul>
+ * Hard-coded text (no translation key): debug command, to be moved later under
+ * {@code /cn radiation ...} together with {@code visible on|off} (task 6).
+ */
+public class RadiationGasCommand {
+    private static final String POS = "pos";
+    private static final String STRENGTH = "strength";
+
+    public static ArgumentBuilder<CommandSourceStack, ?> register() {
+        return Commands.literal("radiationGas")
+                .requires(cs -> cs.hasPermission(2)) // admins only
+                // No argument: position of the command source (the player), rounded to the block
+                .executes(ctx -> run(ctx, BlockPos.containing(ctx.getSource().getPosition())))
+                // The literal and the "pos" argument are siblings: Brigadier tries the literal first,
+                // so "profile" is never parsed as a position. Strength up to 64 to simulate
+                // sources stronger than the debug block (reactor leak).
+                .then(Commands.literal("profile")
+                        .then(Commands.argument(STRENGTH, IntegerArgumentType.integer(1, 64))
+                                .executes(ctx -> runProfile(ctx, IntegerArgumentType.getInteger(ctx, STRENGTH)))))
+                .then(Commands.argument(POS, BlockPosArgument.blockPos()).executes(ctx -> run(ctx, BlockPosArgument.getLoadedBlockPos(ctx, POS))));
+    }
+
+    /**
+     * @param pos measured block: concentration, exposure and dose at this exact spot
+     */
+    private static int run(CommandContext<CommandSourceStack> ctx, BlockPos pos) {
+        ServerLevel level = ctx.getSource().getLevel();
+        double c = RadiationGasManager.get(level).getConcentration(pos);
+        double exposure = RadiationGasExposure.exposurePercent(c);
+        GasOverlapMode mode = CNConfigs.server().radiation.gasOverlapMode.get();
+
+        // Locale.ROOT: decimal point whatever the system language (otherwise "17,10")
+        // %% = literal "%" character in String.format
+        String text = String.format(Locale.ROOT,
+                "Gas at %d %d %d: %.2f (display %d, mode %s) | exposure %.1f%%, dose %.1f",
+                pos.getX(), pos.getY(), pos.getZ(), c, RadiationGasBlock.displayLevel(c), mode,
+                exposure, RadiationGasExposure.toDose(exposure));
+        ctx.getSource().sendSuccess(() -> Component.literal(text), false);
+
+        // Actual exposure of whoever runs the command (max of feet / eyes), as the effect will use later.
+        // Absent if the command comes from the console or a command block.
+        if (ctx.getSource().getEntity() instanceof LivingEntity self) {
+            double selfExposure = RadiationGasExposure.getExposurePercent(level, self);
+            String selfText = String.format(Locale.ROOT, "Your exposure: %.1f%%, dose %.1f",
+                    selfExposure, RadiationGasExposure.toDose(selfExposure));
+            ctx.getSource().sendSuccess(() -> Component.literal(selfText), false);
+        }
+
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /**
+     * Theoretical profile of a single source, in open air and in a straight line (along an axis, the
+     * effective distance equals the distance in blocks): concentration, exposure, dose and Radiation level
+     * for each distance, with the same level rule as the effect ({@link RadiationCapability#getAmplifier}).
+     * <p>
+     * Does not include walls, the entity's resistance, or other sources (items, biome, other gases).
+     */
+    private static int runProfile(CommandContext<CommandSourceStack> ctx, int strength) {
+        int range = RadiationCloud.rangeFor(strength);
+        StringBuilder text = new StringBuilder(String.format(Locale.ROOT,
+                "Gas profile: strength %d, range %d (open air, single source)", strength, range));
+
+        // Starts at 1: d = 0 is the source block itself (solid, nobody can stand in it)
+        for (int d = 1; d <= range; d++) {
+            double c = RadiationCloud.concentrationAt(strength, d, range);
+            double exposure = RadiationGasExposure.exposurePercent(c);
+            double dose = RadiationGasExposure.toDose(exposure);
+            int amp = RadiationCapability.getAmplifier(dose);
+            text.append(String.format(Locale.ROOT, "\nd=%d  c=%.2f  exp=%.1f%%  dose=%.1f  %s",
+                    d, c, exposure, dose, amp < 0 ? "none" : "Radiation " + (amp + 1)));
+        }
+
+        ctx.getSource().sendSuccess(() -> Component.literal(text.toString()), false);
+        return Command.SINGLE_SUCCESS;
+    }
+}
