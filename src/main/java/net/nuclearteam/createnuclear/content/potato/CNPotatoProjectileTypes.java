@@ -13,14 +13,18 @@ import net.nuclearteam.createnuclear.CNItems;
 
 public class CNPotatoProjectileTypes {
 
+    /** Angle of the rod in its sprite (diagonal, bottom left to top right), so it flies tip first. */
+    public static final int ROD_SPRITE_ANGLE = 135;
+
     public static void bootstrap(BootstrapContext<PotatoCannonProjectileType> ctx) {
         register(ctx, "uranium_rod", new PotatoCannonProjectileType.Builder()
                         .damage(5)
                         .reloadTicks(20)
                         .velocity(1.75f)
                         .knockback(1.5f)
+                        .renderTowardMotion(ROD_SPRITE_ANGLE, 0)
                         .addItems(CNItems.URANIUM_ROD.get())
-                        .onEntityHit(new AllPotatoProjectileEntityHitActions.PotionEffect(CNEffects.RADIATION, 2, 2000, false))
+                        .onEntityHit(new AllPotatoProjectileEntityHitActions.PotionEffect(CNEffects.RADIATION, 1, 200, false))
         );
     }
 

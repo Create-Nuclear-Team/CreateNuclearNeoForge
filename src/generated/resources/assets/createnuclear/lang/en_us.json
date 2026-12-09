@@ -330,6 +330,7 @@
   "entity.createnuclear.irradiated_cow": "Irradiated Cow",
   "entity.createnuclear.irradiated_wolf": "Irradiated Wolf",
   "entity.createnuclear.nuclear_explosion": "Nuclear Explosion",
+  "entity.createnuclear.stuck_rod": "Stuck Rod",
   "fluid.createnuclear.nitrogen": "Liquid Nitrogen",
   "fluid.createnuclear.thorium": "Liquid Thorium",
   "fluid.createnuclear.uranium": "Liquid Uranium",

@@ -276,10 +276,18 @@ public class RadiationCapability {
 
     /**
      * Applies, refreshes or removes the Radiation effect.
+     * <p>
+     * The effect driven by the dose is always ambient. A non-ambient one was given by another source
+     * ({@code /effect}, potions, irradiated food, potato cannon, irradiated dragon...): it is left running
+     * until it expires, unless the dose calls for a stronger level.
      *
      * @param amp amplifier from {@link #getAmplifier}, -1 to remove the effect
      */
     private static void applyEffects(LivingEntity entity, int amp) {
+        MobEffectInstance external = entity.getEffect(CNEffects.RADIATION);
+        if (external != null && !external.isAmbient() && external.getAmplifier() >= amp)
+            return;
+
         if (amp < 0) {
             entity.removeEffect(CNEffects.RADIATION);
             return;
