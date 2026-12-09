@@ -1,15 +1,5 @@
 /cn telemetry stop
 /cn telemetry start
-/cn telemetry stats reactor
-/cn telemetry stop
-/cn telemetry level reactor health error
-/cn telemetry start
-/cn telemetry status
-/cn telemetry stats
-/cn telemetry stop
-/cn telemetry start
-/cn telemetry stop
-/cn telemetry start
 /cn telemetry stop
 /cn telemetry start
 /cn telemetry level reactor assembly debug
@@ -99,3 +89,13 @@
 /time set day
 /cn radiationInfo
 /cn radiationInfo Dev
+/weather clear
+/spectate
+/playsound createnuclear:geiger/low ambient @s
+/playsound createnuclear:geiger/low ambient Dev
+/give @s createnuclear:radiation_source
+/playsound createnuclear:geiger/low ambient Dev
+/playsound createnuclear:geiger/low ambient @a
+/playsound createnuclear:geiger/high ambient @a
+/playsound minecraft:entity.experience_orb.pickup master @s
+/playsound createnuclear:geiger/high ambient @a

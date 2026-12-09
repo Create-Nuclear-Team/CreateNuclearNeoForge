@@ -35,7 +35,7 @@ public class GeigerCounterItem extends Item {
 
         int interval;
         if (radiation < 10D) {
-            interval = 20;
+            interval = 25;
         } else if (radiation < 25D) {
             interval = 10;
         } else {
@@ -44,7 +44,6 @@ public class GeigerCounterItem extends Item {
 
         if (player.tickCount % interval != 0) return;
 
-        // 3. Jouer l'unique son
-        CNSoundEvents.GEIGER_LOW.play(serverLevel, null, player.getX(), player.getY(), player.getZ(), 1.0F, 1.0F);
+        CNSoundEvents.GEIGER_HIGH.play(serverLevel, null, player.getX(), player.getY(), player.getZ(), 1.0F, 1.0F);
     }
 }
