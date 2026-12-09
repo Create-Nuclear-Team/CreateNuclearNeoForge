@@ -227,7 +227,13 @@ Existe déjà :
 À ajouter :
 - [ ] **Lecture** : une façade (par exemple `RadiationApi`) pour connaître la concentration et la dose de gaz à une position, la dose d'une entité avec son détail (items, biome, contagion, gaz, résistance), son niveau de Radiation, et si elle peut être irradiée (`canBeIrradiated`).
 - [ ] **Produire de la radiation** :
-  - appliquer une contagion avec une origine propre au mod appelant : `applyContagion` est aujourd'hui dans `content/`, et l'enum `ContagionOrigin` est fermé (remplacer par un identifiant, par exemple un `ResourceLocation`, aussi utilisé par la télémétrie) ;
+  - appliquer une contagion avec une origine propre au mod appelant : `applyContagion` est aujourd'hui dans `content/`, et l'enum `ContagionOrigin` est fermé. Choix retenu :
+    - interface `IContagionOrigin` dans `api/radiation/`, avec une seule méthode `ResourceLocation id()` (par exemple `createnuclear:campfire`) ;
+    - l'enum `ContagionOrigin` reste et implémente l'interface : les 5 appelants ne changent pas, seul le type du paramètre de `applyContagion` change ;
+    - un addon peut faire son propre enum qui implémente l'interface, ou utiliser `IContagionOrigin.of(id)`, qui renvoie un `record` fourni par l'API ;
+    - comparer les origines avec `id()`, jamais avec `==` (un enum et un `record` qui ont le même id ne sont pas égaux) : à écrire dans la javadoc. Seul le code interne peut tester `origin == ContagionOrigin.ENTITY`, la seule origine qui a une logique à part (porteur, `chained`, génération) ;
+    - télémétrie : `ContagionTelemetry` indexe ses compteurs par `ordinal()` et parcourt `ContagionOrigin.values()`, ce qui ne marche plus avec des origines venant d'autres mods. Passer à une `Map<ResourceLocation, …>` remplie au premier usage, avec des clés de métriques construites depuis l'id (`applied_campfire`, `applied_<mod>_<origine>` pour un addon) ;
+    - écartés : un `ResourceLocation` nu (on pourrait passer n'importe quel identifiant par erreur), un `record` seul (un addon ne pourrait pas faire son propre enum), un registre NeoForge (trop lourd pour une simple étiquette ; si un jour l'origine est sauvegardée avec l'entité, sauvegarder son `id()` suffit) ;
   - fournisseurs de dose par tick (registre de `RadiationDoseProvider`) : zones, équipements, effets d'un addon, ajoutés à `totalRaw` comme les autres sources ;
   - sources de gaz : passer par le registre `RadiationEmitters` de la tâche 5 pour les blocs, et une méthode pour déclarer une source libre (sans bloc).
 - [ ] **Protection** : fournisseurs de résistance (Curios, effets, armures d'autres mods) en plus de l'attribut, et immunité par tag ou par prédicat.
@@ -236,6 +242,18 @@ Existe déjà :
   - contagion, annulable, avec dose et durée modifiables ;
   - dégâts de radiation (montant modifiable) et mort par radiation.
 - [ ] **Côté client** : exposition et niveau synchronisés lisibles par un HUD ou un compteur d'un autre mod (lien avec le Geiger, tâche 7).
+- [ ] **Items radioactifs** :
+  - radiation calculée à partir des data components d'un item (registre de fournisseurs par `ItemStack`, pas seulement par item ou tag). Une première version existe sur la branche `feat/radiation-stack-providers` (`IRadiationStackProvider`, `RadiationRegistry.registerStackProvider`), pas encore dans `wip` : à reprendre dans cette API ;
+  - base publique pour créer un item radioactif simple (aujourd'hui `RadiationItem` est dans `content/`) ;
+  - préciser quels emplacements comptent (inventaire, armure portée, main secondaire, Curios…).
+- [ ] **Identifiants stables** : documenter comme faisant partie de l'API, et ne plus les renommer, l'attribut `createnuclear:generic.irradiated_resistance`, l'effet Radiation, le tag `createnuclear:irradiated_immune`, les tags et fluides utiles aux addons (uranium liquide…). Ils sont utilisés directement dans les datapacks.
+- [ ] **Contrat de l'API** :
+  - seul le paquet `api/` est public ; tout ce qui est dans `content/` peut changer sans prévenir ;
+  - interfaces plutôt que classes concrètes, pour pouvoir changer l'implémentation sans casser les addons ;
+  - versionnement : un changement incompatible de `api/` = nouvelle version majeure ; marquer les parties encore expérimentales (`@ApiStatus.Experimental`) ;
+  - côté serveur ou client précisé pour chaque méthode, et comportement si le système est coupé (`enabled_item_radiation`).
+- [ ] **Distribution** : artefact Maven publié (déjà prévu par `feat/radiation-stack-providers`), utilisable en `compileOnly` par un addon qui veut une dépendance optionnelle ; page de documentation avec des exemples (item radioactif, machine qui émet, protection, réaction à un événement).
+- [ ] **Validation** : un addon réel doit pouvoir tout faire sans importer `content/`. Cas de test : `CreateNuclearReforged`, qui utilise aujourd'hui `RadiationCapability.applyContagion` / `canBeIrradiated` et `RadiationItem` directement.
 - [ ] **Stabilité** : à faire une fois l'équilibrage (tâche 3) et les émetteurs (tâche 5) stabilisés, pour ne pas publier une API qui change aussitôt. Ajouter un exemple d'utilisation dans la documentation.
 
 ## Évolution envisagée : niveau de radiation par chunk
