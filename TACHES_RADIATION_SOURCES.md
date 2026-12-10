@@ -14,12 +14,12 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | Tâche | État | Prochaine étape |
 |---|---|---|
 | 1. Dose selon la distance (gaz) | **Fait** | Courbe remplacée à la tâche 2 |
-| 2. Effet Irradié : accumulation et contagion | **Première étape faite** (modèle instantané) ; tout le modèle est décidé | **Prioritaire** : courbe sigmoïde, accumulation, nouvelle résistance, entités sources |
+| 2. Effet Irradié : accumulation et contagion | **Partie 1 faite** : courbe sigmoïde, appliquée au gaz (dose instantanée provisoire) | **Prioritaire** : partie 2 (accumulation, nouvelle résistance), puis entités sources |
 | 3. Équilibrage | **Télémétrie étapes 1 à 4 faites**, 2 bugs corrigés | Étape 5 (conséquences), adaptation à la tâche 2, réglages et config |
-| 4. Blocage par les blocs | Modèle décidé (soustractif, zone recalculée, valeur de base), pas commencé | Data map et valeurs de départ ; nécessaire aux murs des entités sources |
+| 4. Blocage par les blocs | Modèle décidé (soustractif, zone recalculée, valeur de base), pas commencé. **Confiée à un autre dev** | Trancher le « meilleur chemin » ; data map et valeurs de départ ; nécessaire aux murs des entités sources |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | Pas commencé | Après la tâche 2 |
 | 6. Affichage et commandes | Particules de debug provisoires seulement | — |
-| 7. Geiger | Pas commencé (sons enregistrés, joués nulle part) | Après la tâche 2 (exposition = débit) |
+| 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches | Adapter la lecture au débit (tâche 2), recette |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
 
 Ordre retenu :
@@ -31,7 +31,7 @@ Ordre retenu :
 5. **Tâche 4** : blocage par les blocs (data map, valeurs de départ), appliqué au gaz puis aux entités sources.
 6. **Tâche 3, suite** : étape 5 (conséquences), réglages, passage en config. Le coût du gaz est à remesurer ici, puisque la tâche 4 alourdit le BFS.
 7. **Tâche 5** : émetteurs, réacteur, zones après explosion.
-8. **Tâche 6** (affichage, commandes), puis **tâche 7** (Geiger).
+8. **Tâche 6** (affichage, commandes), puis **adaptation de la tâche 7** (Geiger, déjà fait) au débit.
 9. **Tâche 8** : API publique, en dernier.
 
 ## État actuel du code
@@ -70,10 +70,10 @@ Prototype de départ : commit `94c21e5`. État après les commits jusqu'à `8789
 | Montée de l'effet | **Accumulation dans le temps** : la dose reçue à chaque tick alimente une valeur accumulée, et c'est elle qui donne le niveau de Radiation. Le modèle actuel, où le niveau suit la dose instantanée, n'est qu'une étape intermédiaire. |
 | Courbe de distance | **Sigmoïde paramétrable** (taille de zone, raideur, centre, plancher en bordure), commune à toutes les sources spatiales. **Elle remplace la courbe actuelle du gaz** (`falloff`, `edgeFade`, courbe d'exposition, `MAX_DOSE`). |
 | Sources accumulées | **Toutes** : items portés, biome, gaz, entités sources, zones, sources de contact deviennent un débit qui remplit la dose accumulée. Les apports ponctuels (potions, yellowcake…) ajoutent un **paquet de dose** d'un coup. |
-| Plafond de dose | **Aucun** : même une source faible finit par donner Radiation IV, simplement plus lentement. |
+| Plafond de dose | **Aucun** : même une source faible finit par donner Radiation IV, simplement plus lentement. Seule exception : la contagion entre entités, plafonnée (voir « Contagion entre entités »). |
 | Redescente | **Rémanence puis linéaire** : aucune perte pendant un délai après la dernière exposition, puis perte constante. |
 | Résistance | **Ralentit uniquement le gain de dose** : `gain × (1 − résistance)`, 1 = plus aucun gain. La dose déjà accumulée reste et redescend normalement. Ne réduit plus ni le palier ni les dégâts. |
-| Contagion entre entités | **L'entité irradiée est une source** : force et rayon qui dépendent de son niveau, même courbe de distance, coefficient < 1. Elle remplace la contagion actuelle (dose fixe de 15 pendant 300 ticks à toute entité dans un rayon de 10 blocs). |
+| Contagion entre entités | **L'entité irradiée est une source** : force et rayon qui dépendent de son niveau, même courbe de distance. Elle remplace la contagion actuelle (dose fixe de 15 pendant 300 ticks à toute entité dans un rayon de 10 blocs). **Plafond de contagion** : une entité ne peut pas faire monter un voisin au-delà de `coefficient_contagion × sa propre dose accumulée` (coefficient < 1). |
 | Murs | **Blocage soustractif** : chaque bloc a une valeur de blocage (ex. feuilles 1, plomb 100) qui se soustrait à la force de la source. Force 40 derrière une planche à 10 → 30. La taille de la zone derrière le mur est recalculée avec la force restante. Les blocs non listés ont une valeur de base. |
 
 ## Tâches
@@ -113,6 +113,11 @@ Fait (modèle instantané, étape intermédiaire) :
   - les items ont leur propre facteur de débit (une barre d'uranium vaut 100 aujourd'hui, ce serait énorme en débit). Transporter de l'uranium irradie lentement, ce qui pousse à le stocker.
 - **Pas de plafond de dose** : même une source faible finit par donner Radiation IV, simplement plus lentement. Le temps pour atteindre un palier vaut `seuil / (débit × vitesse_gain × (1 − résistance))`.
 - **Redescente : rémanence puis linéaire.** Aucune perte pendant `délai_rémanence` ticks après le dernier gain, puis perte constante de `perte_par_tick`. Le délai repart de zéro dès qu'on regagne de la dose.
+- **Plafond de contagion entre entités** (décidé le 10/12/2026). Problème : sans plafond de dose, avec une rémanence qui repart à chaque gain et des entités sources, deux mobs irradiés côte à côte se renverraient de la dose sans fin. Chacun gagne un peu à chaque tick, la redescente ne démarre jamais, et les deux finissent en Radiation IV loin de toute source. Un coefficient < 1 sur la **force** ralentit la montée sans l'arrêter, et en mode `sum` les contributions d'un groupe s'additionnent.
+  - Règle : le gain venu d'une entité source n'est appliqué que tant que la dose du voisin est sous `coefficient_contagion × dose accumulée du porteur`, et il est rogné pour ne pas dépasser ce plafond. Avec plusieurs porteurs, le plafond est celui du porteur le plus irradié (le plus haut, pas la somme).
+  - Au plafond, le gain venu des entités vaut 0 : il ne relance pas la rémanence, la dose du voisin redescend normalement, puis remonte jusqu'au plafond tant que le porteur reste proche.
+  - La chaîne s'éteint d'elle-même : A à la dose D fait monter B au plus à `k × D`, B fait monter A au plus à `k² × D < D` (aucun gain pour A), C au plus à `k² × D`, etc. Le mode `sum` ne peut pas la relancer, puisque le plafond ne dépend que du porteur le plus irradié.
+  - Le plafond ne concerne que la contagion entre entités : les autres sources (gaz, biome, items, zones, contacts) gardent l'accumulation sans plafond.
 
 Idée pour plus tard, compatible avec ce modèle : une **décontamination** qui accélère la redescente (objet, potion, douche, eau…). L'iode, qui donne une résistance de 1, bloque le gain mais ne nettoie pas : la décontamination comblerait ce manque.
 
@@ -128,21 +133,27 @@ Avec `x = d / R` (0 à la source, 1 en bordure), `plancher` = valeur en bordure,
 |---|---|---|---|---|---|
 | `plancher = 0,1`, `centre = 0,4`, `raideur = 12,5` | 0,99 | 0,80 | 0,30 | 0,11 | 0,10 |
 
-- [ ] Implémenter la courbe (fonction statique, utilisable par la commande `profile` sans monde).
-- [ ] **Paramètres réglables** :
+- [x] Implémenter la courbe (fonction statique, utilisable par la commande `profile` sans monde) : record `RadiationProximity` (`content/radiation/`), méthode `at(distance, R)`, préréglage `RadiationProximity.DEFAULT` = valeurs du tableau. Vérifiée par `RadiationProximityGameTest` (tableau de référence, bornes, décroissance, débit du gaz).
+- [x] **Paramètres réglables** (plancher, raideur, centre dans `RadiationProximity` ; `R` du gaz par `rangePerStrength`) :
   - **taille de la zone** `R` : pour le gaz, portée par point de force (`rangePerStrength`) ; pour une entité, rayon par niveau ;
   - **coefficient d'augmentation** : `raideur` (plus elle est grande, plus la montée près de la source est brutale) et `centre` (position de la montée dans la zone) ;
   - `plancher` en bordure.
 
-  Pendant le dev dans `GasTuning` (préréglages comparables), puis en config serveur `CRadiation` (tâche 3).
+  Pendant le dev dans `GasTuning` (préréglages comparables, champ `proximity`), puis en config serveur `CRadiation` (tâche 3).
 - [ ] Avec un mur : `force restante = force − blocage traversé`, zone recalculée `R' = taille de zone pour la force restante`, contribution = `force restante × proximité(d / R')` (tâche 4).
 
 #### Remplacer la courbe actuelle du gaz (décidé)
 
-- [ ] `RadiationCloud.concentrationAt` : `force × proximité(d)`, avec `d` la distance effective du BFS (murs compris) et `R` la portée de la source. Disparaissent : `GasTuning.falloff` et `edgeFade`.
-- [ ] `RadiationGasExposure` : `exposurePercent` (`GasTuning.curve`, `SATURATION`) et `MAX_DOSE` disparaissent. La concentration combinée (`max` / `sum`) devient directement le **débit** qui alimente la dose accumulée.
-- [ ] Exposition en pourcentage (Geiger, debug) = `débit / débit maximal`, plafonnée à 100 % en mode `sum`.
+- [x] `RadiationCloud.concentrationAt` : `force × proximité(d)`, avec `d` la distance effective du BFS (murs compris) et `R` la portée de la source. Disparaissent : `GasTuning.falloff` et `edgeFade`.
+  - Force 15 (portée 15) : débit 14,8 à 1 bloc, 10,9 à 5 blocs, 3,6 à 8 blocs, 1,5 en bordure, 0 au-delà.
+- [x] `RadiationGasExposure` : `exposurePercent` (`GasTuning.curve`, `SATURATION`) et `MAX_DOSE` disparaissent. La concentration combinée (`max` / `sum`) devient directement le **débit** (`getRate`) qui alimente la dose accumulée.
+  - **Provisoire jusqu'à la partie 2** : l'effet suit encore la dose instantanée, donc `getDose` = débit × `TEMP_DOSE_PER_RATE` (2,5). Valeur choisie pour garder le point le plus fort au même niveau qu'avant (force 15 à 1 bloc : ~37, Radiation III). À retirer avec l'accumulation.
+  - Conséquence en jeu : la zone forte est plus large qu'avec l'ancienne courbe (force 15 : ~27 à 5 blocs, Radiation III, contre ~8 avant), et la bordure donne Radiation I. C'est l'effet voulu de la sigmoïde ; à vérifier avec `/cn radiationGas profile 15`.
+- [x] Exposition en pourcentage (Geiger, debug) = `débit / débit maximal`, plafonnée à 100 % en mode `sum`.
+  - Débit maximal de référence : `REFERENCE_MAX_RATE` = 15 (force 15 au pied de la source, la plus forte du bloc de debug).
+  - Le Geiger additionne encore des doses instantanées (gaz, biome, items) : elles sont ramenées sur la même échelle par `toExposurePercent` (dose / (15 × 2,5)). Effet de bord : le biome `Irradiated Land` (25) se lit maintenant ~67 % au lieu de ~42 % (palier haut). Provisoire, comme `TEMP_DOSE_PER_RATE`.
 - [ ] Mettre à jour `/cn radiationGas [pos]` et `/cn radiationGas profile <force>` : concentration, proximité, débit, et temps nécessaire pour atteindre chaque palier, par distance.
+  - Fait : proximité, débit, exposition, dose (provisoire) et niveau, par distance. **Reste** : le temps pour atteindre chaque palier, qui dépend de l'accumulation (partie 2).
 - [ ] Mettre à jour la télémétrie du gaz et de l'exposition (répartition de la dose → répartition du débit, dose accumulée).
 
 #### Accumulation dans le temps
@@ -163,9 +174,11 @@ Aujourd'hui, `RadiationCapability.tickRadiation` recalcule `totalRaw` à chaque 
 
 Aujourd'hui (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5 ticks, un porteur applique une contagion fixe de **15 pendant 300 ticks** à toute entité irradiable à moins de 10 blocs, quel que soit son niveau. Un porteur en Radiation I transmet donc du Radiation II, et la distance ne compte pas. Mesures : voir la tâche 3.
 
-- [ ] Remplacer `onContaminate` par une **source d'entité** : force = `coefficient × (niveau + 1)`, rayon qui dépend du niveau (proposition : `rayon_par_niveau × (niveau + 1)`), contribution chez le voisin = force × `proximité(d)`.
+- [ ] Remplacer `onContaminate` par une **source d'entité** : force = `force_par_niveau × (niveau + 1)`, rayon qui dépend du niveau (proposition : `rayon_par_niveau × (niveau + 1)`), contribution chez le voisin = force × `proximité(d)`.
 - [ ] **Murs** : raycast de la source vers la cible, somme des blocages des blocs traversés (tâche 4) ; contribution calculée avec la force restante et le rayon recalculé pour cette force. Remplace la boîte actuelle de ±10 blocs, qui traverse les murs.
-- [ ] **Coefficient < 1** : une entité émet moins que ce qu'elle reçoit, pour que la contagion s'éteigne d'elle-même loin de la source d'origine. Valeur à régler avec la télémétrie.
+- [ ] **Plafond de contagion** (décidé, voir « Décisions prises ») : gain venu d'une entité appliqué seulement sous `coefficient_contagion × dose du porteur`, rogné au plafond ; avec plusieurs porteurs, plafond du plus irradié. C'est ce plafond, et non la force, qui garantit que la contagion s'éteint loin de la source d'origine.
+  - Il faut donc connaître, pour chaque voisin, la dose du porteur le plus irradié qui l'atteint : garder ce maximum en même temps que la somme ou le max des contributions.
+  - `coefficient_contagion` (< 1) en config, valeur à régler avec la télémétrie (longueur des chaînes, dose atteinte par génération).
 - [ ] **Pas de BFS de gaz pour une entité** (la source bouge à chaque tick) : calcul direct à partir de la distance, comme les zones après explosion (tâche 5).
 - [ ] La contribution des entités s'ajoute aux autres sources (mode `max` / `sum`) et alimente la dose accumulée.
 - [ ] Sources d'entités non sauvegardées : elles vivent et disparaissent avec l'entité.
@@ -174,7 +187,7 @@ Aujourd'hui (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5
 - [ ] **Incertain : mobs irradiés du mod sources permanentes.** Piste discutée avec un autre dev : les mobs irradiés du mod (`IrradiatedCat`, `IrradiatedChicken`, `IrradiatedCow`, `IrradiatedWolf`) émettraient de la radiation en permanence, même sans dose accumulée. Pas tranché, à confirmer avant de l'implémenter. Points à vérifier si on le garde :
   - force et portée fixes, ou liées à un niveau propre au mob ;
   - effet sur une ferme ou un chat apprivoisé (source permanente à côté de la base) ;
-  - leur contagion vers d'autres entités doit rester soumise au coefficient < 1, pour ne pas recréer une boucle sans fin.
+  - leur contagion vers d'autres entités doit rester soumise au plafond de contagion, pour ne pas recréer une boucle sans fin. Attention : s'ils émettent sans dose accumulée, le plafond `coefficient × dose` vaut 0 ; il faudrait leur donner une dose de référence fixe.
 
 ### 3. Équilibrer l'effet de radiation
 
@@ -204,7 +217,7 @@ Fait :
 
 Reste à faire :
 
-- [ ] **Adapter la télémétrie à la tâche 2** : dose accumulée et débit au lieu de la dose instantanée ; pour la contagion, suivre la contribution de chaque entité source (force, distance, niveau du porteur) et la longueur des chaînes à la place des épisodes dose/durée.
+- [ ] **Adapter la télémétrie à la tâche 2** : dose accumulée et débit au lieu de la dose instantanée ; pour la contagion, suivre la contribution de chaque entité source (force, distance, niveau du porteur), la longueur des chaînes et le nombre de ticks passés au plafond de contagion, à la place des épisodes dose/durée.
 - [ ] **Étape 5 – Conséquences** : dégâts de radiation, morts par radiation, dose évitée grâce à la résistance.
   - Morts par radiation par type d'entité : confirme ou non l'hypothèse des chauves-souris (constat ci-dessous).
   - Fermer l'épisode de contagion à la mort ou au déchargement de l'entité (`contagion ended`, raison `death` / `removed`) : aujourd'hui il reste ouvert dans la mémoire de la session. Devient caduc si les épisodes disparaissent avec la refonte de la contagion.
@@ -218,12 +231,17 @@ Constats ouverts :
 - [ ] **Coût du gaz pour le serveur.** Tests du 06/12 : un nuage de force 15 en plein air fait **8 599 cellules** une fois `FULL`, 6,5 à 14 ms par mise à jour. Avec deux sources, p95 de la dimension à **28–33 ms en un seul tick** (budget : 50 ms), un tick sur 20. Un nuage `FULL` refait chaque seconde le même BFS : piste de cache (recalcul seulement si un bloc ou la force change), ou étalement des sources sur plusieurs ticks. À mesurer avec plusieurs sources avant de décider.
 - [ ] **Contagion du fluide d'uranium aléatoire.** `CNFluids.handleFluidEffect` écoute `LivingVisibilityEvent` (déclenché seulement quand un mob calcule la visibilité de l'entité), puis filtre sur `tickCount % 20`. Au test : 3 applications en ~220 ticks au lieu d'une toutes les 20 ticks. Le gel de l'azote liquide passe par le même événement. À corriger (par exemple avec `EntityTickEvent`), à faire avant ou avec la tâche 2 puisque le fluide devient une source de débit.
 - [ ] **Radiation I sur toute la portée** : toute dose > 0 donne Radiation I (confirmé en jeu dès 0,05 de gaz). À revoir avec l'accumulation : les paliers s'appliquent à la dose accumulée, et le plancher de la courbe fixe la dose en bordure. Faut-il un seuil « sans effet » ?
-- [ ] **Contagion auto-entretenue dans un groupe de mobs** : ~50 mobs irradiés en moyenne avec `contagion=15`, joueur en Radiation II loin de la source, Radiation IV atteignable par gaz 37 + contagion 15 (7 ticks-mob en IV). La télémétrie du 06/12 montre surtout un renouvellement continu (923 débuts d'épisode sur 923, 5 `chained`, génération max 2) ; les 10 chauves-souris suivies disparaissent du log ~60 ticks après leur contamination, sans `contagion ended`. **Hypothèse, pas encore confirmée** : les chauves-souris meurent (6 PV, Radiation II ; les frames d'invulnérabilité ne laissent sans doute passer qu'un coup sur deux, pas de `BYPASSES_COOLDOWN`). À confirmer avec les morts de l'étape 5. Le modèle d'entités sources de la tâche 2 (coefficient < 1) doit régler la boucle dans tous les cas.
+- [ ] **Contagion auto-entretenue dans un groupe de mobs** : ~50 mobs irradiés en moyenne avec `contagion=15`, joueur en Radiation II loin de la source, Radiation IV atteignable par gaz 37 + contagion 15 (7 ticks-mob en IV). La télémétrie du 06/12 montre surtout un renouvellement continu (923 débuts d'épisode sur 923, 5 `chained`, génération max 2) ; les 10 chauves-souris suivies disparaissent du log ~60 ticks après leur contamination, sans `contagion ended`. **Hypothèse, pas encore confirmée** : les chauves-souris meurent (6 PV, Radiation II ; les frames d'invulnérabilité ne laissent sans doute passer qu'un coup sur deux, pas de `BYPASSES_COOLDOWN`). À confirmer avec les morts de l'étape 5. Le plafond de contagion de la tâche 2 (`coefficient_contagion × dose du porteur`) règle la boucle dans tous les cas.
 - Tranchés (référence pour les réglages) :
   - **Pente très raide** (62 % à 1 bloc, 14 % à 5 blocs) : réglée par la nouvelle courbe de proximité (tâche 2).
   - **Radiation IV hors d'atteinte avec une seule source** (max 37 à 1 bloc, seul `sum` atteint 60) : réglé par l'accumulation sans plafond (tâche 2). Radiation IV devient atteignable avec n'importe quelle source, en un temps qui dépend du débit. Vérifier les durées avec la commande `profile`.
 
 ### 4. Blocage des radiations par les blocs — modèle décidé, pas commencé
+
+**Confiée à un autre dev.** Point encore ouvert, à trancher par lui avant le BFS du gaz : le **« meilleur chemin »**. Un chemin peut garder plus de force mais faire un détour, un autre être plus court mais traverser un mur ; comme la contribution vaut `force restante × proximité(d / R')`, aucun des deux n'est meilleur dans tous les cas, alors qu'un parcours de type Dijkstra a besoin d'un critère unique.
+- Proposition : priorité = force restante (coût d'un pas = blocage du bloc où l'on entre), `d` = distance en ligne droite à la source. Simple et rapide, mais le détour par l'air ne coûte plus rien : ajouter un petit coût par pas pour garder l'effet actuel « le gaz contourne mal les murs » (distance effective = vol d'oiseau + détour).
+- Performance : le BFS traversera la roche (une source souterraine visitera toute la pierre à sa portée) ; le cache des nuages `FULL` (constat de la tâche 3) devient obligatoire.
+- La courbe à utiliser est `RadiationProximity` (tâche 2, partie 1), via `GasTuning.ACTIVE.proximity` pour le gaz.
 
 Aujourd'hui, `RadiationCloud.visit()` traite tout bloc autre que l'air ou le gaz comme un mur à 100 % (y compris le verre, les torches, l'eau).
 
@@ -282,49 +300,6 @@ But : une radiation qui varie dans la zone, et une zone qui peut grandir ou rét
 
 - [ ] Source « zone » stockée dans le `SavedData` : centre, rayon, force, date de l'explosion. Aucun bloc posé. `PersistentIrradiatedZones` peut porter ces données.
 - [ ] `ReactorMeltdownExecutor.triggerExplosion` crée cette zone, en plus du changement de biome.
-- [ ] La dose en un point se calcule directement à partir de la distance au centre, sans propagation.
-- [ ] Évolution dans le temps (la zone grandit ou rétrécit, sa force baisse) calculée à partir de l'heure de jeu, pour qu'elle avance même quand les chunks sont déchargés. Paramètres dans la config.
-- [ ] Le biome reste pour l'ambiance (couleurs, mobs) ; la dose vient de la zone et n'est plus uniforme. Vérifier qu'elle ne s'additionne pas en double avec la valeur radiation du biome `Irradiated Land` dans `RadiationRegistry`.
-- [ ] Les zones participent aux deux modes de combinaison (`max` / `sum`) comme les autres sources.
-- [ ] Restauration du biome (`BiomeIrradiationService.restoreArea`) : elle retire le chunk de `PersistentIrradiatedZones`. La zone doit être retirée pour ce chunk en même temps, et ne réapparaître qu'avec une nouvelle explosion ou une source de radiation.
-
-### 6. Affichage : invisible par défaut, mode visible au choix
-
-- [ ] Mode invisible (par défaut) : aucun bloc de gaz posé, seulement des particules dont la densité suit la concentration.
-  - Existe déjà en version provisoire : `RadiationGasManager.DEBUG_PARTICLES` (`sendParticles` à chaque mise à jour).
-  - Envoyées par le serveur au client (StoC), par exemple avec `ServerLevel.sendParticles`.
-  - Mesurer le trafic réseau avec la télémétrie ; si c'est trop lourd, passer à une synchronisation des concentrations proches du joueur, avec des particules générées par le client.
-- [ ] Commande admin `/cn radiation visible on|off`, sous la commande `/cn` qui existe déjà pour la télémétrie. Elle n'agit que pour le joueur qui l'exécute.
-- [ ] Mode visible : le serveur envoie à ce joueur seulement des **faux blocs** (`ClientboundBlockUpdatePacket` avec `RadiationGasBlock`). Le monde n'est pas modifié et les autres joueurs ne voient rien.
-  - Renvoyer les faux blocs à chaque mise à jour (20 ticks) : un rechargement de chunk côté client les efface.
-  - Au passage en mode invisible, ou à la déconnexion, renvoyer le vrai état des blocs (l'air).
-- [ ] **Commande `/cn radiationInfo <cibles>`** (outil pour retrouver l'entité qui contamine un joueur, par exemple `@e[distance=..12]`), à ranger sous `/cn radiation info` avec `/cn radiationGas` :
-  - **Bug** : `target.getData(...)` crée l'attachement `RADIATION` sur chaque entité ciblée, y compris les tableaux, cadres, porte-armures et objets au sol, et il est ensuite sauvegardé avec elle. Après un `@e`, toutes ces entités ont des « données de radiation » à zéro (origine possible de la rumeur « la radiation est stockée dans les tableaux »). Utiliser `getExistingData` / `hasData` et afficher « aucune donnée ».
-  - **Il manque ce qui identifie un porteur** : l'effet Radiation (niveau, durée restante), la position, la dose de gaz, la résistance, et l'état de protection (`isInvulnerable`, `isAffectedByPotions`). Aujourd'hui, un mob irradié par le biome ou le gaz affiche zéro partout alors qu'il contamine ses voisins.
-  - **Filtre** : option pour n'afficher que les entités irradiées ou en contagion ; avec `@e`, la commande liste tout le monde.
-- [ ] `RadiationGasBlock` ne sert plus qu'au rendu des faux blocs. Son `randomTick` de nettoyage peut être retiré, mais à garder tant que des mondes de test contiennent encore du gaz posé par le prototype.
-
-### 7. Son du compteur Geiger
-
-Un seul son : un clic court en mono (`geiger/click`, 3 variantes de 45 ms extraites de l'ancien `geiger/high`). Les anciens sons `GEIGER_LOW`, `GEIGER_MEDIUM` et `GEIGER_HIGH` (boucles de 80 s) sont retirés.
-
-- [x] Le joueur entend un crépitement qui dépend de son exposition. L'exposition prend déjà en compte à la fois la distance à la source et sa force : pas besoin de calcul séparé.
-  - Paliers `low` / `medium` / `high` selon le pourcentage d'exposition : ils fixent la plage de fréquence (1 → 4, 4 → 12, 12 → 25 clics/s).
-  - Fréquence qui augmente en continu à l'intérieur d'un palier ; chaque clic est tiré au hasard (loi de Poisson), comme un vrai compteur.
-  - Silence quand l'exposition est nulle (ou sous `geiger_threshold_low`).
-- [x] Sources prises en compte : le gaz et les biomes irradiés (`GeigerExposure`). Les items irradiés de l'inventaire ne font **pas** crépiter le Geiger par défaut ; l'option `geiger_counts_items` permet de l'activer. Ça ne concerne que le son : les items continuent de donner l'effet Irradié comme aujourd'hui.
-  - Lecture avant résistance : le compteur mesure l'environnement, il crépite aussi en combinaison anti-radiation.
-  - Les zones irradiées après explosion (tâche 5) seront à ajouter dans `GeigerExposure` quand elles existeront.
-- [x] Jouer le son **côté client** (`GeigerClientHandler`), à partir de l'exposition synchronisée avec le joueur (champ `geigerExposure` de l'attachment `RADIATION`, synchronisé seulement quand il change de plus de 0,5 % ou passe à 0), plutôt qu'un paquet son envoyé par le serveur à chaque crépitement. L'attachment est aussi envoyé aux joueurs qui voient le porteur : chaque client joue donc les clics des joueurs proches (16 blocs) qui tiennent un détecteur, à leur position et atténués avec la distance.
-- [x] Config serveur (`CRadiation`) :
-  - `geiger_enabled` : active ou désactive le son ;
-  - `geiger_requires_item` : si activé, le son n'est joué que si le joueur tient un objet détecteur en main principale ou secondaire (sinon la lecture vaut 0, rien n'est synchronisé) ;
-  - `geiger_threshold_low` / `medium` / `high` : seuils d'exposition des paliers (0, 15, 40 %, alignés à peu près sur Radiation II et III).
-- [x] **Objet détecteur facile à configurer** : tag d'items `createnuclear:geiger_detectors`, qui contient le Compteur Geiger. Un datapack ou KubeJS peut y mettre n'importe quel item.
-  - `geiger_requires_item` est **activé par défaut**, maintenant que l'objet existe.
-- [x] Config client : `geiger_volume` (0 à 1), en plus du curseur de volume Joueurs.
-- [ ] Recette du Compteur Geiger.
-=======
 - [ ] Dose en un point = force × `proximité(d)` (courbe de la tâche 2), calculée directement à partir de la distance au centre, sans propagation. Blocage par les murs : à trancher (tâche 4).
 - [ ] Évolution dans le temps (la zone grandit ou rétrécit, sa force baisse) calculée à partir de l'heure de jeu, même chunks déchargés. Paramètres dans la config.
 - [ ] Le biome reste pour l'ambiance ; la dose vient de la zone. Ne pas l'additionner en double avec la valeur du biome `Irradiated Land` dans `RadiationRegistry`.
@@ -345,19 +320,30 @@ Existe déjà : `RadiationGasManager.DEBUG_PARTICLES` (particules envoyées par 
   - Filtre : n'afficher que les entités irradiées (ou sources).
 - [ ] `RadiationGasBlock` ne sert plus qu'au rendu des faux blocs. Son `randomTick` de nettoyage peut être retiré quand plus aucun monde de test ne contient de gaz posé par le prototype.
 
-### 7. Son du compteur Geiger — pas commencé
+### 7. Son du compteur Geiger — fait, à adapter à la tâche 2
 
-Les sons existent dans `CNSoundEvents` (`GEIGER_LOW`, `GEIGER_MEDIUM`, `GEIGER_HIGH`) mais ne sont joués nulle part.
+Fait sur la branche `wipcompteurgeiger` (PR #76), fusionnée dans `wip`.
 
-- [ ] Crépitement qui dépend de l'exposition = `débit / débit maximal` (tâche 2), qui intègre déjà la distance et la force :
-  - palier de son (`low` / `medium` / `high`) selon le pourcentage ;
-  - fréquence des crépitements qui augmente à l'intérieur d'un palier ;
-  - silence quand l'exposition est nulle.
-- [ ] Sources prises en compte : le gaz et les biomes ou zones irradiés. Les items de l'inventaire ne font **pas** crépiter par défaut (option `geiger_counts_items`). À trancher : les entités irradiées (sources depuis la tâche 2) font-elles crépiter ?
-- [ ] Son joué **côté client**, à partir de l'exposition synchronisée dans l'attachment `RADIATION` (`player.syncData`), plutôt qu'un paquet son à chaque crépitement.
-- [ ] Config serveur (`CRadiation`) : `geiger_enabled`, `geiger_requires_item`, seuils d'exposition des paliers.
-- [ ] Objet détecteur : tag d'items `createnuclear:geiger_detectors`. `geiger_requires_item` **désactivé par défaut** tant que l'objet n'existe pas (tag vide).
-- [ ] Config client : volume du Geiger, séparé des autres sons.
+Un seul son : un clic court en mono (`geiger/click`, 3 variantes de 45 ms extraites de l'ancien `geiger/high`). Les anciens sons `GEIGER_LOW`, `GEIGER_MEDIUM` et `GEIGER_HIGH` (boucles de 80 s) sont retirés.
+
+- [x] Le joueur entend un crépitement qui dépend de son exposition. L'exposition prend déjà en compte à la fois la distance à la source et sa force : pas besoin de calcul séparé.
+  - Paliers `low` / `medium` / `high` selon le pourcentage d'exposition : ils fixent la plage de fréquence (1 → 4, 4 → 12, 12 → 25 clics/s).
+  - Fréquence qui augmente en continu à l'intérieur d'un palier ; chaque clic est tiré au hasard (loi de Poisson), comme un vrai compteur.
+  - Silence quand l'exposition est nulle (ou sous `geiger_threshold_low`).
+- [x] Sources prises en compte : le gaz et les biomes irradiés (`GeigerExposure`). Les items irradiés de l'inventaire ne font **pas** crépiter le Geiger par défaut ; l'option `geiger_counts_items` permet de l'activer. Ça ne concerne que le son : les items continuent de donner l'effet Irradié comme aujourd'hui.
+  - Lecture avant résistance : le compteur mesure l'environnement, il crépite aussi en combinaison anti-radiation.
+  - Les zones irradiées après explosion (tâche 5) seront à ajouter dans `GeigerExposure` quand elles existeront.
+- [x] Jouer le son **côté client** (`GeigerClientHandler`), à partir de l'exposition synchronisée avec le joueur (champ `geigerExposure` de l'attachment `RADIATION`, synchronisé seulement quand il change de plus de 0,5 % ou passe à 0), plutôt qu'un paquet son envoyé par le serveur à chaque crépitement. L'attachment est aussi envoyé aux joueurs qui voient le porteur : chaque client joue donc les clics des joueurs proches (16 blocs) qui tiennent un détecteur, à leur position et atténués avec la distance.
+- [x] Config serveur (`CRadiation`) :
+  - `geiger_enabled` : active ou désactive le son ;
+  - `geiger_requires_item` : si activé, le son n'est joué que si le joueur tient un objet détecteur en main principale ou secondaire (sinon la lecture vaut 0, rien n'est synchronisé) ;
+  - `geiger_threshold_low` / `medium` / `high` : seuils d'exposition des paliers (0, 15, 40 %, alignés à peu près sur Radiation II et III).
+- [x] **Objet détecteur facile à configurer** : tag d'items `createnuclear:geiger_detectors`, qui contient le Compteur Geiger. Un datapack ou KubeJS peut y mettre n'importe quel item.
+  - `geiger_requires_item` est **activé par défaut**, maintenant que l'objet existe.
+- [x] Config client : `geiger_volume` (0 à 1), en plus du curseur de volume Joueurs.
+- [ ] Recette du Compteur Geiger.
+- [ ] **Adapter à la tâche 2** : la lecture vaut aujourd'hui `dose / MAX_DOSE` (`RadiationGasExposure.toExposurePercent`, appelé par `GeigerExposure`). `MAX_DOSE` disparaît avec la courbe sigmoïde : passer à `débit / débit maximal`, plafonné à 100 % en mode `sum`. Revoir les seuils par défaut des paliers (0, 15, 40 %) avec la nouvelle courbe.
+- [ ] À trancher : les entités irradiées (sources depuis la tâche 2) font-elles crépiter le Geiger ?
 
 ### 8. API publique pour les autres mods et addons — en dernier
 

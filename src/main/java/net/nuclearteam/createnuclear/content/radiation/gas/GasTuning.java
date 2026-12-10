@@ -1,5 +1,7 @@
 package net.nuclearteam.createnuclear.content.radiation.gas;
 
+import net.nuclearteam.createnuclear.content.radiation.RadiationProximity;
+
 /**
  * Balancing values of the radioactive gas, for developers only (in code, no config file).
  * <p>
@@ -11,27 +13,21 @@ package net.nuclearteam.createnuclear.content.radiation.gas;
  * Whatever server admins should be able to tune will move to the config in task 3 (balancing).
  */
 public enum GasTuning {
-    /** Current values. */
-    DEFAULT(1.0, 0.06, 4.0);
-    // Example of a preset to compare:
-    // SOFT(1.0, 0.04, 2.5);
+    /** Current values: reference curve of the task plan (1/10 at the edge, 3/10 halfway, 8/10 at 3/10). */
+    DEFAULT(1.0, RadiationProximity.DEFAULT);
+    // Example of a preset to compare (gentler rise, higher edge):
+    // SOFT(1.0, new RadiationProximity(0.2, 8.0, 0.45));
 
     /** Preset used by the game. A static field referencing a constant is allowed: constants are created first. */
     public static final GasTuning ACTIVE = DEFAULT;
 
     /** Range in blocks per point of strength: strength 15 × 1.0 => 15 blocks (see {@link RadiationCloud#rangeFor}). */
     public final double rangePerStrength;
-    /** Falloff per block of distance: concentration / (1 + falloff × distance) (see {@link RadiationCloud#concentrationAt}). */
-    public final double falloff;
-    /**
-     * Shape of the exposure curve: the higher, the sharper the rise close to the source
-     * (see {@link RadiationGasExposure#exposurePercent}). Must be > 0: the formula divides by {@code e^curve - 1}.
-     */
-    public final double curve;
+    /** Share of the strength received depending on the distance (see {@link RadiationCloud#concentrationAt}). */
+    public final RadiationProximity proximity;
 
-    GasTuning(double rangePerStrength, double falloff, double curve) {
+    GasTuning(double rangePerStrength, RadiationProximity proximity) {
         this.rangePerStrength = rangePerStrength;
-        this.falloff = falloff;
-        this.curve = curve;
+        this.proximity = proximity;
     }
 }

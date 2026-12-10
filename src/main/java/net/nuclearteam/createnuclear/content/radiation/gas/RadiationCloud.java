@@ -22,7 +22,7 @@ import java.util.ArrayDeque;
  * it is only clamped to 1..15 for display ({@link RadiationGasBlock#displayLevel}).
  */
 public class RadiationCloud {
-    // Balancing values (range, falloff): see GasTuning
+    // Balancing values (range, proximity curve): see GasTuning
     private static final int EXPANSION_PER_UPDATE = 1;   // leak speed: blocks of distance gained per update (20 ticks)
     private static final int MAX_CELLS = 32768;           // safety cap: max blocks visited by the BFS (sphere of radius 15 ≈ 17,000)
 
@@ -166,7 +166,7 @@ public class RadiationCloud {
         distances.long2IntEntrySet().fastForEach(e -> {
             double dist = effectiveDistance(BlockPos.of(e.getLongKey()), e.getIntValue());
             double c = concentrationAt(strength, dist, range);
-            if (c > 0) result.put(e.getLongKey(), c); // beyond range + 1, edgeFade < 0 => discarded
+            if (c > 0) result.put(e.getLongKey(), c); // beyond range, proximity = 0 => discarded
         });
         lastCells = result.size();
 
@@ -192,23 +192,22 @@ public class RadiationCloud {
     }
 
     /**
-     * Concentration at a given distance from the source.
+     * Concentration at a given distance from the source: {@code strength × proximity(distance / range)}
+     * ({@link GasTuning#proximity}, sigmoid shared by every spatial source).
+     * This concentration is the gas <b>rate</b>: combined between sources ({@code max} / {@code sum}),
+     * it is what an entity standing there receives (see {@link RadiationGasExposure}).
      * Static: usable without a cloud or a level (the {@code profile} command).
-     * <ul>
-     *   <li>{@code 1 / (1 + falloff × d)}: decrease with distance ({@link GasTuning#falloff});</li>
-     *   <li>{@code edgeFade}: brings the concentration close to zero at the edge of the range,
-     *       to avoid a sharp cut-off (strength 15: ~7.9 -> 0 without it, ~0.5 at the edge with it).</li>
-     * </ul>
-     * Example, strength 15 with {@link GasTuning#DEFAULT}: d=1 -> 13.3; d=5 -> 7.9; d=10 -> 3.5; d=15 -> 0.5.
+     * <p>
+     * Example, strength 15 (range 15) with {@link GasTuning#DEFAULT}: d=1 -> 14.8; d=5 -> 10.9;
+     * d=8 -> 3.6; d=15 -> 1.5; beyond 15 -> 0.
      *
      * @param strength strength of the source
      * @param distance effective (decimal) distance between the block and the source
      * @param range    range of the source, see {@link #rangeFor(int)}
-     * @return concentration, zero or negative beyond {@code range + 1}
+     * @return concentration, 0 beyond {@code range}
      */
     public static double concentrationAt(int strength, double distance, int range) {
-        double edgeFade = 1.0 - distance / (range + 1); // 1 at the source, 1/(range+1) at the edge
-        return strength * edgeFade / (1.0 + GasTuning.ACTIVE.falloff * distance);
+        return strength * GasTuning.ACTIVE.proximity.at(distance, range);
     }
 
     /**
