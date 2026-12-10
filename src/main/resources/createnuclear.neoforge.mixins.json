@@ -12,6 +12,7 @@
     "client.RadiationHeartMixin",
     "client.AntiRadiationArmorTextureMixin",
     "client.CameraAccessor",
+    "client.AgeableListModelAccessor",
     "client.GameRendererMixin"
   ],
   "injectors": {

@@ -46,8 +46,8 @@ public class RadiationEffect extends VicinityEffect {
     }
 
     @Override
-    protected void onContaminate(LivingEntity nearby) {
-        RadiationCapability.applyContagion(nearby, 15D, CONTAGION_DURATION_TICKS);
+    protected void onContaminate(LivingEntity carrier, LivingEntity nearby) {
+        RadiationCapability.applyContagion(nearby, 15D, CONTAGION_DURATION_TICKS, carrier);
     }
 
     /**

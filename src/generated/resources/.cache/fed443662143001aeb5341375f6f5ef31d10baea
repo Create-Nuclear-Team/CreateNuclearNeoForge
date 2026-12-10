@@ -1,8 +1,9 @@
-// 1.21.1	2026-08-16T19:20:18.1740496	CreateNuclear Generated Registry Entries
+// 1.21.1	2026-12-09T14:30:09.6100809	CreateNuclear Generated Registry Entries
 46e263393c1672a180bc12b99f9e39adf22e66b5 data/createnuclear/createnuclear/fluids/type/fallback.json
 2837d5ecbd5735f39c1fac545469486e09c502e0 data/createnuclear/createnuclear/fluids/type/nitrogen.json
 152a58adb9f86e1c9fac62fd2095ba8413142568 data/createnuclear/createnuclear/fluids/type/water.json
 15403b1cee46d300af2247a08485c04ccd80cfc0 data/createnuclear/createnuclear/rods/type/fallback.json
+feb63ca0ac249961aea0de9365d07f453ce4dbec data/createnuclear/create/potato_projectile/type/uranium_rod.json
 74de56c37a28ab632a6ffc161475bcec85de68e2 data/createnuclear/damage_type/fan_radiation.json
 dfb5a22341ff4202e85ca8cdf9b6ec95c6e280d1 data/createnuclear/damage_type/radiation.json
 5b42761cb26db47a6ad47ff3c84820f9fd541477 data/createnuclear/neoforge/biome_modifier/lead_ore.json

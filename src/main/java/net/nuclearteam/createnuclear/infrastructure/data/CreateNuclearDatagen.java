@@ -15,6 +15,7 @@ import net.nuclearteam.createnuclear.CreateNuclear;
 import net.nuclearteam.createnuclear.foundation.advancement.CNAdvancement;
 import net.nuclearteam.createnuclear.foundation.data.recipe.CNMechanicalCraftingRecipeGen;
 import net.nuclearteam.createnuclear.foundation.data.recipe.CNRecipeProvider;
+import net.nuclearteam.createnuclear.foundation.data.recipe.CNSequencedAssemblyRecipeGen;
 import net.nuclearteam.createnuclear.foundation.data.recipe.CNStandardRecipeGen;
 import net.nuclearteam.createnuclear.foundation.ponder.CreateNuclearPonderPlugin;
 
@@ -45,6 +46,7 @@ public class CreateNuclearDatagen {
 
         generator.addProvider(event.includeClient(), new CNStandardRecipeGen(output, lookupProvider));
         generator.addProvider(event.includeServer(), new CNMechanicalCraftingRecipeGen(output, lookupProvider));
+        generator.addProvider(event.includeServer(), new CNSequencedAssemblyRecipeGen(output, lookupProvider));
 
 
         generator.addProvider(event.includeServer(), new CNAdvancement(output, lookupProvider));

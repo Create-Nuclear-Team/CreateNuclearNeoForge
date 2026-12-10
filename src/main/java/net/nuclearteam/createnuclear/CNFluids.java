@@ -33,6 +33,7 @@ import net.neoforged.neoforge.fluids.FluidInteractionRegistry.InteractionInforma
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.nuclearteam.createnuclear.content.decoration.palettes.CNPaletteStoneTypes;
+import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.foundation.advancement.CNAdvancement;
 import net.nuclearteam.createnuclear.foundation.data.recipe.CNMaterialTags;
@@ -131,7 +132,7 @@ public class CNFluids {
         // 1. Uranium: applies radiation contagion
         if (entity.isInFluidType(URANIUM.getType())) {
             if (entity.tickCount % 20 == 0) {
-                RadiationCapability.applyContagion(entity, URANIUM_FLUID_DOSE, 100);
+                RadiationCapability.applyContagion(entity, URANIUM_FLUID_DOSE, 100, ContagionOrigin.URANIUM_FLUID);
             }
         }
 

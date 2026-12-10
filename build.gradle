@@ -256,14 +256,14 @@ dependencies {
         runtimeOnly("maven.modrinth:architectury-api:1IiqEQGl")
     }
 
-    compileOnly("maven.modrinth:punchy-fpa:pk9eILcr")
+    compileOnly("maven.modrinth:punchy-fpa:${punchy_version}")
     if (project.enable_punchy.toBoolean()) {
-        runtimeOnly("maven.modrinth:punchy-fpa:pk9eILcr")
+        runtimeOnly("maven.modrinth:punchy-fpa:${punchy_version}")
     }
 
-    compileOnly("com.drmangotea:tfmg:${minecraft_version}-${tfmg_version}"){ transitive = false }
+    compileOnly("maven.modrinth:tfmg-community-edition:${tfmg_version}"){ transitive = false }
     if (project.enable_tfmg.toBoolean()) {
-        runtimeOnly("com.drmangotea:tfmg:${minecraft_version}-${tfmg_version}"){ transitive = false }
+        runtimeOnly("maven.modrinth:tfmg-community-edition:${tfmg_version}"){ transitive = false }
     }
 
     switch (recipe_viewer.toLowerCase(Locale.ROOT)) {

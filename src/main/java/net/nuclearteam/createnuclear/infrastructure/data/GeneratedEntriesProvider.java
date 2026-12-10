@@ -1,5 +1,6 @@
 package net.nuclearteam.createnuclear.infrastructure.data;
 
+import com.simibubi.create.api.registry.CreateRegistries;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.core.registries.Registries;
@@ -12,6 +13,7 @@ import net.nuclearteam.createnuclear.CreateNuclear;
 import net.nuclearteam.createnuclear.api.CreateNuclearRegistries;
 import net.nuclearteam.createnuclear.content.multiblock.fluid.CNReactorFluidTypes;
 import net.nuclearteam.createnuclear.content.multiblock.rod.CNRodTypes;
+import net.nuclearteam.createnuclear.content.potato.CNPotatoProjectileTypes;
 import net.nuclearteam.createnuclear.infrastructure.worldgen.CNBiomeModifiers;
 import net.nuclearteam.createnuclear.infrastructure.worldgen.CNConfiguredFeatures;
 import net.nuclearteam.createnuclear.infrastructure.worldgen.CNPlacedFeatures;
@@ -36,6 +38,7 @@ public class GeneratedEntriesProvider extends DatapackBuiltinEntriesProvider {
         .add(Registries.NOISE, CNNoiseData::bootstrapRegistries)
         .add(CreateNuclearRegistries.ROD_TYPE, CNRodTypes::bootstrap)
         .add(CreateNuclearRegistries.FLUID_TYPE, CNReactorFluidTypes::bootstrap)
+        .add(CreateRegistries.POTATO_PROJECTILE_TYPE, CNPotatoProjectileTypes::bootstrap)
     ;
 
     public GeneratedEntriesProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {

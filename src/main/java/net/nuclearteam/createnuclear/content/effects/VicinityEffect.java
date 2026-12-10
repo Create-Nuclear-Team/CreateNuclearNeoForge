@@ -49,7 +49,7 @@ public abstract class VicinityEffect extends MobEffect {
 
             // Check if the cooldown has expired
             if (currentTime >= cooldowns.getOrDefault(entityUuid, 0L)) {
-                onContaminate(nearby);
+                onContaminate(entity, nearby);
 
                 // Set a 100-tick (5 seconds) cooldown before refreshing the effect again
                 cooldowns.put(entityUuid, currentTime + 100);
@@ -62,8 +62,11 @@ public abstract class VicinityEffect extends MobEffect {
      * Called for each eligible nearby entity once its cooldown expires. Each subclass
      * decides how it actually delivers the effect (e.g. RadiationEffect feeds the dose
      * into RadiationCapability rather than adding a MobEffect directly).
+     *
+     * @param carrier the entity holding the effect
+     * @param nearby  the entity being contaminated
      */
-    protected abstract void onContaminate(LivingEntity nearby);
+    protected abstract void onContaminate(LivingEntity carrier, LivingEntity nearby);
 
     @Override
     public boolean shouldApplyEffectTickThisTick(int duration, int amplifier) {
