@@ -1,33 +1,27 @@
 package net.nuclearteam.createnuclear.content.radiation;
 
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
-import net.nuclearteam.createnuclear.CNEffects;
 import net.nuclearteam.createnuclear.CreateNuclear;
-import net.nuclearteam.createnuclear.content.effects.VicinityEffect;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.nuclearteam.createnuclear.foundation.damageTypes.CNDamageSources;
 
-public class RadiationEffect extends VicinityEffect {
-    /**
-     * Contagion rate passed on per Radiation level of the carrier: Radiation I gives 1, IV gives 4.
-     * Capped by {@code contagion_coefficient} (see {@link RadiationCapability#applyEntityContagion}).
-     * Temporary form until task 2, part 3 (irradiated entity = spatial source).
-     */
-    private static final double CONTAGION_RATE_PER_LEVEL = 1.0;
+/**
+ * Radiation effect: attribute penalties and damage. Applied by {@code RadiationCapability} from the accumulated dose.
+ * The contagion is not carried by the effect: every entity with a dose is a source ({@link EntityRadiationSource}).
+ */
+public class RadiationEffect extends MobEffect {
 
     /**
      * Constructs the RadiationEffect with harmful category and color.
      * Also applies attribute modifiers to reduce speed, attack damage, and attack speed.
      */
     public RadiationEffect() {
-        super(MobEffectCategory.HARMFUL, 15453236,
-            amplifier -> 10,
-            RadiationCapability::canBeIrradiated); // Custom color (hex value)
+        super(MobEffectCategory.HARMFUL, 15453236); // Custom color (hex value)
 
 
         this.addAttributeModifier(
@@ -52,13 +46,6 @@ public class RadiationEffect extends VicinityEffect {
         );
     }
 
-    @Override
-    protected void onContaminate(LivingEntity carrier, LivingEntity nearby) {
-        MobEffectInstance effect = carrier.getEffect(CNEffects.RADIATION);
-        int level = effect != null ? effect.getAmplifier() + 1 : 1;
-        RadiationCapability.applyEntityContagion(nearby, CONTAGION_RATE_PER_LEVEL * level, carrier);
-    }
-
     /**
      * Radiation damage: {@code 2^amplifier × (1 − resistance)}, every 5 ticks.
      * The anti-radiation suit protects even when already irradiated: each piece (0.25) removes a quarter of the
@@ -69,8 +56,6 @@ public class RadiationEffect extends VicinityEffect {
      */
     @Override
     public boolean applyEffectTick(LivingEntity livingEntity, int amplifier) {
-        super.applyEffectTick(livingEntity, amplifier);
-
         double resistance = RadiationCapability.getRadiationResistance(livingEntity);
         float damage = (float) ((1 << amplifier) * (1.0 - resistance));
         if (damage > 0f) {
@@ -78,5 +63,10 @@ public class RadiationEffect extends VicinityEffect {
         }
 
         return true;
+    }
+
+    @Override
+    public boolean shouldApplyEffectTickThisTick(int duration, int amplifier) {
+        return duration % 5 == 0;
     }
 }

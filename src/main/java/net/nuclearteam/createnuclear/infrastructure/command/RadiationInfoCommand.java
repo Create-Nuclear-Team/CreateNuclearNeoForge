@@ -13,6 +13,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.nuclearteam.createnuclear.CNAttachmentTypes;
+import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.foundation.utility.CreateNuclearLang;
 
@@ -64,7 +65,11 @@ public class RadiationInfoCommand {
                     .add(CreateNuclearLang.translate("command.radiation.info.contact", format(cap.getContactRate()), cap.getContactTicks()))
                     .newLine()
                     .add(CreateNuclearLang.translate("command.radiation.info.entity.contagion", format(cap.getEntityRate()),
-                        format(cap.getEntityCap()), cap.getEntityTicks()))
+                        format(cap.getEntityCap())))
+                    .newLine()
+                    .add(CreateNuclearLang.translate("command.radiation.info.emission",
+                        format(EntityRadiationSource.strength(EntityRadiationSource.level(cap.getDose()))),
+                        format(EntityRadiationSource.range(EntityRadiationSource.level(cap.getDose())))))
                     .newLine()
                     .add(CreateNuclearLang.translate("command.radiation.info.last.biome", convertResourceLocationToTranslateBiome(cap.getLastBiomeLocation())))
                     .newLine();

@@ -99,7 +99,8 @@
   "createnuclear.command.radiation.info.decay": "- Decay starts in: %s s",
   "createnuclear.command.radiation.info.radiation": "- Item radiation: %s",
   "createnuclear.command.radiation.info.contact": "- Contact rate: %s (%s ticks left)",
-  "createnuclear.command.radiation.info.entity.contagion": "- Contagion from entities: rate %s, cap %s (%s ticks left)",
+  "createnuclear.command.radiation.info.entity.contagion": "- Contagion from entities: rate %s, cap %s",
+  "createnuclear.command.radiation.info.emission": "- Emits: strength %s, range %s blocks",
   "createnuclear.command.radiation.info.last.biome": "- Last Biome: %s",
   "createnuclear.command.radiation.info.last.biome.unknown": "Unknown Biome",
 

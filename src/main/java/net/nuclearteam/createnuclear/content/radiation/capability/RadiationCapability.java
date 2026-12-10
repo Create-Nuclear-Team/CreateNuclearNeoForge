@@ -13,6 +13,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +28,7 @@ import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
 import net.nuclearteam.createnuclear.api.radiation.IRadiationSource;
 import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
 import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
+import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
 import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
 import net.nuclearteam.createnuclear.content.radiation.telemetry.ContagionTelemetry;
 import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTelemetry;
@@ -50,7 +52,8 @@ import java.util.*;
  *       the recovery time after a long stay in an irradiated area. The total rate adds up
  *       carried items ({@code item_rate_factor}), the biome ({@code biome_rate_factor}), the radiation gas and
  *       the contacts (uranium fluid, campfire, fan, pipe leak; see {@link #applyContactRate});</li>
- *   <li><b>contagion between entities</b>: also a rate, but its gain stops at
+ *   <li><b>contagion between entities</b>: every entity with a dose is a source ({@link EntityRadiationSource}:
+ *       strength and range grow with its level, proximity curve of the gas). Also a rate, but its gain stops at
  *       {@code contagion_coefficient × dose of the carrier} (see {@link #applyEntityContagion}), so that a group
  *       of irradiated mobs cannot feed each other forever;</li>
  *   <li><b>decay</b> when the gain is zero: nothing is lost during {@code decay_delay} seconds after the last
@@ -64,13 +67,14 @@ import java.util.*;
  * At resistance 1 the effect is not applied at all (no damage, no slowness): the dose is kept and decays normally,
  * and the effect comes back if the protection is removed before the dose reaches 0. Only immune entities
  * ({@link #isImmune}) skip the tick entirely.
+ * <p>
+ * The mod's mutants (tag {@code createnuclear:irradiated_immune}) are <b>adapted</b>, not immune: they accumulate
+ * dose and emit like any irradiated entity, but never get the effect (no damage, no slowness).
  */
 @EventBusSubscriber(modid = CreateNuclear.MOD_ID)
 public class RadiationCapability {
     /** How long a contact rate lasts after the last call: covers the slowest caller (pipe leak, every 5 ticks). */
     public static final int CONTACT_HOLD_TICKS = 10;
-    /** How long the contagion of an irradiated entity lasts: {@code VicinityEffect} refreshes it every 100 ticks. */
-    public static final int ENTITY_CONTAGION_HOLD_TICKS = 110;
     /** Duration counted for an infinite effect ({@code /effect ... infinite}) when converting it into a dose packet. */
     private static final int INFINITE_EFFECT_SECONDS = 60;
 
@@ -81,10 +85,8 @@ public class RadiationCapability {
         Codec.DOUBLE.optionalFieldOf("dose", 0D).forGetter(RadiationCapability::getDose),
         Codec.INT.optionalFieldOf("decayDelay", 0).forGetter(RadiationCapability::getDecayDelay),
         Codec.DOUBLE.optionalFieldOf("contactRate", 0D).forGetter(RadiationCapability::getContactRate),
-        Codec.INT.optionalFieldOf("contactTicks", 0).forGetter(RadiationCapability::getContactTicks),
-        Codec.DOUBLE.optionalFieldOf("entityRate", 0D).forGetter(RadiationCapability::getEntityRate),
-        Codec.DOUBLE.optionalFieldOf("entityCap", 0D).forGetter(RadiationCapability::getEntityCap),
-        Codec.INT.optionalFieldOf("entityTicks", 0).forGetter(RadiationCapability::getEntityTicks)
+        Codec.INT.optionalFieldOf("contactTicks", 0).forGetter(RadiationCapability::getContactTicks)
+        // Contagion from entities is not saved: it is rebuilt by the carriers within one emission interval.
     ).apply(i, RadiationCapability::create));
 
     /**
@@ -110,11 +112,18 @@ public class RadiationCapability {
     /** Rate of the current contact source (uranium fluid, campfire, fan, pipe leak), while {@link #contactTicks} > 0. */
     private double contactRate;
     private int contactTicks;
-    /** Contagion rate received from irradiated entities, while {@link #entityTicks} > 0. */
+    /**
+     * Contagion from entities, per emission window ({@link EntityRadiationSource#EMISSION_INTERVAL} ticks): every
+     * carrier emits once per window. The contributions of the current window are combined in {@code pending*}; at
+     * the next window they become the completed values. The rate used is {@code max(completed, pending)}: no lag
+     * when it rises, one window when it drops (a carrier that left). Not saved.
+     */
     private double entityRate;
     /** Dose above which the contagion from entities no longer adds anything (see {@link #applyEntityContagion}). */
     private double entityCap;
-    private int entityTicks;
+    private double pendingEntityRate;
+    private double pendingEntityCap;
+    private long entityWindow = Long.MIN_VALUE;
     /**
      * Exposure read by the Geiger counter, 0..100 %. Computed by {@code GeigerExposure} on the server and
      * synced to the client, which plays the clicks. Not saved: recomputed every tick.
@@ -139,15 +148,28 @@ public class RadiationCapability {
     public double getContactRate() { return this.contactRate; }
     public int getContactTicks() { return this.contactTicks; }
 
-    public double getEntityRate() { return this.entityRate; }
-    public double getEntityCap() { return this.entityCap; }
-    public int getEntityTicks() { return this.entityTicks; }
+    /** Contagion rate currently received from irradiated entities (see {@link #entityRate}). */
+    public double getEntityRate() { return Math.max(this.entityRate, this.pendingEntityRate); }
+    /** Cap of the contagion currently received (see {@link #applyEntityContagion}). */
+    public double getEntityCap() { return Math.max(this.entityCap, this.pendingEntityCap); }
+
+    /** Moves to the emission window of {@code gameTime}: the pending contributions become the completed ones. */
+    private void rollEntityWindow(long gameTime) {
+        long window = Math.floorDiv(gameTime, EntityRadiationSource.EMISSION_INTERVAL);
+        if (window == this.entityWindow) return;
+        boolean next = this.entityWindow != Long.MIN_VALUE && window == this.entityWindow + 1;
+        this.entityRate = next ? this.pendingEntityRate : 0;
+        this.entityCap = next ? this.pendingEntityCap : 0;
+        this.pendingEntityRate = 0;
+        this.pendingEntityCap = 0;
+        this.entityWindow = window;
+    }
 
     public float getGeigerExposure() { return this.geigerExposure; }
     public void setGeigerExposure(float exposure) { this.geigerExposure = exposure; }
 
     private static RadiationCapability create(double radiation, long hash, Optional<ResourceLocation> lastBiome, double dose, int decayDelay,
-                                              double contactRate, int contactTicks, double entityRate, double entityCap, int entityTicks) {
+                                              double contactRate, int contactTicks) {
         RadiationCapability cap = new RadiationCapability();
         cap.radiation = radiation;
         cap.inventoryHash = hash;
@@ -156,9 +178,6 @@ public class RadiationCapability {
         cap.setDecayDelay(decayDelay);
         cap.contactRate = contactRate;
         cap.contactTicks = contactTicks;
-        cap.entityRate = entityRate;
-        cap.entityCap = entityCap;
-        cap.entityTicks = entityTicks;
         return cap;
     }
 
@@ -201,19 +220,19 @@ public class RadiationCapability {
     }
 
     /**
-     * Contagion from an irradiated entity ({@code RadiationEffect}): gives {@code rate} for
-     * {@link #ENTITY_CONTAGION_HOLD_TICKS} ticks, but <b>capped</b>: the gain from entities stops once the target's
-     * dose reaches {@code contagion_coefficient × dose of the carrier} (coefficient < 1). The chain then dies out by
-     * itself: A at dose D raises B to {@code k × D} at most, B raises A to {@code k² × D < D} (no gain for A), and so on.
-     * With several carriers, the cap of the most irradiated one applies (the highest, not the sum).
+     * Contagion from an irradiated entity ({@link EntityRadiationSource#emit}, once per emission window and per
+     * carrier): {@code rate} is the carrier's contribution at the target's distance. The contributions of several
+     * carriers are combined like the gas ({@code gas_overlap_mode}: max or sum).
      * <p>
-     * Temporary form until task 2, part 3, which turns the irradiated entity into a spatial source (proximity
-     * curve, walls); the cap stays.
+     * The gain is <b>capped</b>: it stops once the target's dose reaches {@code contagion_coefficient × dose of the
+     * carrier} (coefficient < 1). The chain then dies out by itself: A at dose D raises B to {@code k × D} at most,
+     * B raises A to {@code k² × D < D} (no gain for A), and so on. With several carriers, the cap of the most
+     * irradiated one applies (the highest, not the sum).
      *
      * @param carrier the irradiated entity passing it on
      */
     public static void applyEntityContagion(LivingEntity target, double rate, LivingEntity carrier) {
-        if (target.level().isClientSide) return;
+        if (target.level().isClientSide || rate <= 0) return;
         if (!canBeIrradiated(target)) return;
 
         double carrierDose = carrier.getExistingData(CNAttachmentTypes.RADIATION).map(RadiationCapability::getDose).orElse(0D);
@@ -221,13 +240,13 @@ public class RadiationCapability {
         if (cap <= 0) return;
 
         RadiationCapability data = target.getData(CNAttachmentTypes.RADIATION);
-        boolean active = data.entityTicks > 0;
+        data.rollEntityWindow(target.level().getGameTime());
+        boolean active = data.getEntityRate() > 0;
         if (RadiationTelemetry.isRecording()) {
-            ContagionTelemetry.onContagion(target, carrier, ContagionOrigin.ENTITY, rate, ENTITY_CONTAGION_HOLD_TICKS, active);
+            ContagionTelemetry.onContagion(target, carrier, ContagionOrigin.ENTITY, rate, EntityRadiationSource.EMISSION_INTERVAL * 2, active);
         }
-        data.entityRate = active ? Math.max(data.entityRate, rate) : rate;
-        data.entityCap = active ? Math.max(data.entityCap, cap) : cap;
-        data.entityTicks = ENTITY_CONTAGION_HOLD_TICKS;
+        data.pendingEntityRate = CNConfigs.server().radiation.gasOverlapMode.get().combine(data.pendingEntityRate, rate);
+        data.pendingEntityCap = Math.max(data.pendingEntityCap, cap);
     }
 
     /**
@@ -293,7 +312,14 @@ public class RadiationCapability {
     public static void tickRadiation(LivingEntity entity) {
         Level level = entity.level();
         if (level.isClientSide) return;
-        if (isImmune(entity)) return;
+        if (isImmune(entity)) {
+            // Clean-up: an attachment left by an older version (armor stand) or before a blacklist change
+            if (entity.hasData(CNAttachmentTypes.RADIATION)) {
+                entity.removeData(CNAttachmentTypes.RADIATION);
+                entity.removeEffect(CNEffects.RADIATION);
+            }
+            return;
+        }
 
         CRadiation config = CNConfigs.server().radiation;
         ResourceKey<Biome> biomeKey = level.getBiome(entity.blockPosition()).unwrapKey().orElse(null);
@@ -314,7 +340,7 @@ public class RadiationCapability {
             double itemRaw = Math.max(0, computeItemRadiation(entity));
             cap = entity.getExistingData(CNAttachmentTypes.RADIATION).orElse(null);
             if (cap == null) {
-                if (itemRaw + biomeRate + gasRate <= 0 && !entity.hasEffect(CNEffects.RADIATION)) return;
+                if (itemRaw + biomeRate + gasRate <= 0) return;
                 cap = entity.getData(CNAttachmentTypes.RADIATION);
             }
             cap.radiation = itemRaw;
@@ -325,9 +351,9 @@ public class RadiationCapability {
 
         double contactRate = cap.contactTicks > 0 ? cap.contactRate : 0;
         if (cap.contactTicks > 0) cap.contactTicks--;
-        double entityRate = cap.entityTicks > 0 ? cap.entityRate : 0;
-        double entityCap = cap.entityCap;
-        if (cap.entityTicks > 0) cap.entityTicks--;
+        cap.rollEntityWindow(level.getGameTime());
+        double entityRate = cap.getEntityRate();
+        double entityCap = cap.getEntityCap();
 
         double itemRate = cap.radiation * config.itemRateFactor.get();
         double resistance = getRadiationResistance(entity);
@@ -353,9 +379,14 @@ public class RadiationCapability {
             cap.setDose(cap.dose - config.decayPerSecond.get() / 20.0);
         }
 
-        // Computed once, shared by telemetry and the effect. Full protection (resistance 1): no effect at all,
-        // the dose stays and decays underneath.
-        int amp = resistance >= 1.0 ? -1 : getAmplifier(cap.dose);
+        // The entity is a source as long as it has a dose, protected or adapted (see EntityRadiationSource)
+        if (cap.dose > 0 && EntityRadiationSource.shouldEmit(entity)) {
+            EntityRadiationSource.emit(entity, cap.dose);
+        }
+
+        // Computed once, shared by telemetry and the effect. Full protection (resistance 1) and mutants
+        // (irradiated_immune): no effect at all, the dose stays and decays underneath.
+        int amp = resistance >= 1.0 || isAdapted(entity) ? -1 : getAmplifier(cap.dose);
 
         // Telemetry: one field read outside a session. The previous level is read from the current
         // effect, before applyEffects replaces it.
@@ -415,17 +446,34 @@ public class RadiationCapability {
     // ------------------------------------------------------------------ immunity and resistance
 
     /**
-     * Total immunity: the radiation tick is skipped entirely (no gain, no decay, no effect).
-     * Spectators, the {@code createnuclear:irradiated_immune} entity tag, {@code entity_blacklist}, and every
+     * Total immunity: the radiation tick is skipped entirely (no gain, no decay, no effect, no emission).
+     * Everything that is not alive ({@link #isAlive}: armor stands), spectators, {@code entity_blacklist}, and every
      * entity when {@code enabled_item_radiation} (global switch) is off.
      * <p>
-     * A resistance of 1 is <b>not</b> immunity: it only blocks the gain, the dose still decays and the effect stays.
+     * Not immune: a resistance of 1 (blocks the gain only) and the mutants ({@link #isAdapted}).
      */
     public static boolean isImmune(LivingEntity entity) {
+        if (!isAlive(entity)) return true;
         if (entity.isSpectator()) return true;
-        if (entity.getType().is(CNEntityTags.IRRADIATED_IMMUNE.tag)) return true;
         if (!CNConfigs.server().radiation.enabledItemRadiation.get()) return true;
         return getEntityBlacklist().contains(entity.getType());
+    }
+
+    /**
+     * Only living beings carry radiation: players and mobs (animals, monsters, villagers, modded mobs).
+     * Not the other {@link LivingEntity}s, such as armor stands. Paintings, item frames and dropped items are not
+     * {@link LivingEntity}s at all, so they never reach the radiation code.
+     */
+    public static boolean isAlive(LivingEntity entity) {
+        return entity instanceof Player || entity instanceof Mob;
+    }
+
+    /**
+     * The mod's mutants (tag {@code createnuclear:irradiated_immune}, name kept for compatibility): they accumulate
+     * dose and emit like any irradiated entity, but never get the Radiation effect (no damage, no slowness).
+     */
+    public static boolean isAdapted(LivingEntity entity) {
+        return entity.getType().is(CNEntityTags.IRRADIATED_IMMUNE.tag);
     }
 
     /**
@@ -540,7 +588,7 @@ public class RadiationCapability {
                 " dose: " + dose +
                 " decayDelay: " + decayDelay +
                 " contactRate: " + contactRate + " (" + contactTicks + " ticks)" +
-                " entityRate: " + entityRate + " cap " + entityCap + " (" + entityTicks + " ticks)" +
+                " entityRate: " + getEntityRate() + " cap " + getEntityCap() +
                 " lastBiome: " + lastBiomeLocation +
                 " geigerExposure: " + geigerExposure +
         "]";

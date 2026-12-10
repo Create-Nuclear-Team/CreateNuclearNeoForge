@@ -31,6 +31,8 @@ public class CRadiation extends ConfigBase {
     public final ConfigFloat decayPerSecond = f(0.5f, 0, 1000, "decay_per_second", Comments.decayPerSecond);
     public final ConfigFloat effectDosePerSecond = f(0.1f, 0, 100, "effect_dose_per_second", Comments.effectDosePerSecond);
     public final ConfigFloat contagionCoefficient = f(0.5f, 0, 0.99f, "contagion_coefficient", Comments.contagionCoefficient);
+    public final ConfigFloat entitySourceStrengthPerLevel = f(2f, 0, 100, "entity_source_strength_per_level", Comments.entitySourceStrengthPerLevel);
+    public final ConfigFloat entitySourceRangePerLevel = f(3f, 0, 16, "entity_source_range_per_level", Comments.entitySourceRangePerLevel);
     public final ConfigBool geigerEnabled = b(true, "geiger_enabled", Comments.geigerEnabled);
     public final ConfigBool geigerRequiresItem = b(true, "geiger_requires_item", Comments.geigerRequiresItem);
     public final ConfigBool geigerCountsItems = b(false, "geiger_counts_items", Comments.geigerCountsItems);
@@ -92,6 +94,11 @@ public class CRadiation extends ConfigBase {
         static String contagionCoefficient = "Contagion between entities is capped: an irradiated entity cannot raise a "
                 + "neighbour's dose above this coefficient × its own dose. Must stay below 1, so that a group of "
                 + "irradiated mobs cannot keep each other irradiated forever.";
+        static String entitySourceStrengthPerLevel = "An irradiated entity is a radiation source: its strength is this value × "
+                + "its Radiation level (I = 1 ... IV = 4). A neighbour receives strength × proximity(distance), the same "
+                + "curve as the gas, as a rate (see gain_speed), capped by contagion_coefficient.";
+        static String entitySourceRangePerLevel = "Range in blocks of an irradiated entity: this value × its Radiation level. "
+                + "With 3: 3 blocks for Radiation I, 12 blocks for Radiation IV.";
         static String geigerEnabled = "Enable the Geiger counter clicks heard by players exposed to radiation.";
         static String geigerRequiresItem = "When enabled, a player only hears the clicks while holding an item of the "
                 + "createnuclear:geiger_detectors item tag in the main hand or offhand (the Geiger Counter by default).\n"

@@ -14,7 +14,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | Tâche | État | Prochaine étape |
 |---|---|---|
 | 1. Dose selon la distance (gaz) | **Fait** | Courbe remplacée à la tâche 2 |
-| 2. Effet Irradié : accumulation et contagion | **Parties 1 et 2 faites** : courbe sigmoïde, débits, dose accumulée, rémanence, paquets de dose, nouvelle résistance, plafond de contagion | **Prioritaire** : partie 3 (entités sources) ; tester l'équilibrage en jeu |
+| 2. Effet Irradié : accumulation et contagion | **Parties 1, 2 et 3 faites** : courbe sigmoïde, débits, dose accumulée, rémanence, paquets de dose, nouvelle résistance, entités sources avec plafond de contagion, mutants adaptés | Tester l'équilibrage en jeu ; murs avec la tâche 4 |
 | 3. Équilibrage | **Télémétrie étapes 1 à 4 faites**, 2 bugs corrigés | Étape 5 (conséquences), adaptation à la tâche 2, réglages et config |
 | 4. Blocage par les blocs | Modèle décidé (soustractif, zone recalculée, valeur de base), pas commencé. **Confiée à un autre dev** | Trancher le « meilleur chemin » ; data map et valeurs de départ ; nécessaire aux murs des entités sources |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | Pas commencé | Après la tâche 2 |
@@ -47,7 +47,8 @@ Prototype de départ : commit `94c21e5`. État après les commits jusqu'à `8789
 | `gas/GasTuning` | Préréglages dev : `rangePerStrength`, `falloff`, `curve` |
 | `gas/RadiationGasBlock` | Rendu uniquement (futurs faux blocs). Son `randomTick` supprime le gaz posé par le prototype |
 | `capability/RadiationCapability` | Chaque tick : débits (items, biome, gaz, contacts, contagion plafonnée) → gain `× gain_speed × (1 − résistance)` → dose accumulée (rémanence puis perte linéaire) → palier → effet de 100 ticks. Paquets de dose pour les apports ponctuels |
-| `RadiationEffect` + `effects/VicinityEffect` | Malus d'attributs, dégâts `2^niveau × (1 − résistance)` toutes les 5 ticks, aucun effet à résistance 1, contagion par débit `1 × niveau` pendant 110 ticks, rayon 10, plafonnée à `contagion_coefficient × dose du porteur` (forme provisoire jusqu'à la partie 3) |
+| `RadiationEffect` | Malus d'attributs, dégâts `2^niveau × (1 − résistance)` toutes les 5 ticks, aucun effet à résistance 1 ni pour les mutants. Ne porte plus la contagion |
+| `EntityRadiationSource` | Toute entité avec une dose émet : force `2 × niveau`, portée `3 × niveau` blocs, débit chez le voisin `force × proximité(d)` (courbe du gaz), toutes les 10 ticks, plafonné à `contagion_coefficient × dose du porteur` |
 | `telemetry/*` | Module `radiation` : exposition, gaz, contagion |
 
 ## Décisions
@@ -171,7 +172,7 @@ Fait (tâche 2, partie 2). Avant : `tickRadiation` recalculait `totalRaw` à cha
 - [x] **Redescente** quand le gain est nul : rémanence pendant `decay_delay` secondes, puis `− decay_per_second` par seconde jusqu'à 0. Tout gain relance le délai.
 - [x] Le palier est calculé à partir de la dose accumulée (`getAmplifier`).
 - [x] **Résistance** retirée du total (le palier suit la dose accumulée) ; appliquée au gain et aux dégâts (`RadiationEffect.applyEffectTick` : `2^niveau × (1 − résistance)`). À résistance 1, pas d'effet (`amp = -1`).
-- [x] **Entités à résistance 1** : `isImmune` (spectateur, tag `irradiated_immune`, `entity_blacklist`, interrupteur général) saute tout le tick (le tag sortira de `isImmune` avec la partie 3 : voir « Mobs irradiés du mod ») ; `canBeIrradiated` = pas immunisé et résistance < 1 (peut encore gagner de la dose). Une entité à résistance 1 redescend normalement, sans effet ; l'effet revient si la protection est retirée avant que la dose soit à 0.
+- [x] **Entités à résistance 1** : `isImmune` (spectateur, `entity_blacklist`, interrupteur général) saute tout le tick (le tag `irradiated_immune` en est sorti avec la partie 3 : voir « Mobs irradiés du mod ») ; `canBeIrradiated` = pas immunisé et résistance < 1 (peut encore gagner de la dose). Une entité à résistance 1 redescend normalement, sans effet ; l'effet revient si la protection est retirée avant que la dose soit à 0.
 - [x] `applyEffects` : l'effet suit la dose accumulée ; les potions et le yellowcake passent par les paquets (voir plus haut), ils ne sont plus annulés.
 - [x] Les mobs n'ont plus d'attachment tant que rien ne les irradie (`getExistingData`) : avant, `getData` en créait un sur toutes les entités vivantes du monde.
 - [x] Paramètres réglables en config serveur (`CRadiation`) :
@@ -191,24 +192,25 @@ Fait (tâche 2, partie 2). Avant : `tickRadiation` recalculait `totalRaw` à cha
 
 #### Contagion : l'entité irradiée devient une source
 
-Aujourd'hui (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5 ticks, un porteur applique une contagion fixe de **15 pendant 300 ticks** à toute entité irradiable à moins de 10 blocs, quel que soit son niveau. Un porteur en Radiation I transmet donc du Radiation II, et la distance ne compte pas. Mesures : voir la tâche 3.
+Fait (tâche 2, partie 3). Avant (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5 ticks, un porteur applique une contagion fixe de **15 pendant 300 ticks** à toute entité irradiable à moins de 10 blocs, quel que soit son niveau. Un porteur en Radiation I transmet donc du Radiation II, et la distance ne compte pas. Mesures : voir la tâche 3.
 
-- [ ] Remplacer `onContaminate` par une **source d'entité** : force = `force_par_niveau × (niveau + 1)`, rayon qui dépend du niveau (proposition : `rayon_par_niveau × (niveau + 1)`), contribution chez le voisin = force × `proximité(d)`.
-- [ ] **Murs** : raycast de la source vers la cible, somme des blocages des blocs traversés (tâche 4) ; contribution calculée avec la force restante et le rayon recalculé pour cette force. Remplace la boîte actuelle de ±10 blocs, qui traverse les murs.
+- [x] Remplacer `onContaminate` par une **source d'entité** (`EntityRadiationSource`) : niveau `n` = palier de la dose accumulée (I = 1 … IV = 4), force = `entity_source_strength_per_level × n` (2 par défaut), portée = `entity_source_range_per_level × n` blocs (3 par défaut : 3 blocs en Radiation I, 12 en IV), contribution chez le voisin = `force × proximité(d, portée)`, même courbe que le gaz. Le niveau vient de la dose, pas de l'effet : un porteur protégé (combinaison, iode) et les mutants émettent aussi.
+- [ ] **Murs** (avec la tâche 4 ; point de branchement : `EntityRadiationSource.rateAt`) : raycast de la source vers la cible, somme des blocages des blocs traversés (tâche 4) ; contribution calculée avec la force restante et le rayon recalculé pour cette force. Remplace la boîte actuelle de ±10 blocs, qui traverse les murs.
 - [x] **Plafond de contagion** (décidé, voir « Décisions prises ») : gain venu d'une entité appliqué seulement sous `coefficient_contagion × dose du porteur`, rogné au plafond ; avec plusieurs porteurs, plafond du plus irradié. C'est ce plafond, et non la force, qui garantit que la contagion s'éteint loin de la source d'origine.
   - Il faut donc connaître, pour chaque voisin, la dose du porteur le plus irradié qui l'atteint : garder ce maximum en même temps que la somme ou le max des contributions.
-  - Fait dès la partie 2 sur la contagion actuelle (`applyEntityContagion` : débit `1 × niveau du porteur` pendant 110 ticks, plafond gardé au maximum des porteurs). La partie 3 remplace le débit et le rayon par la source spatiale, le plafond reste.
+  - Fait : `applyEntityContagion` garde le plafond du porteur le plus irradié, en même temps que la combinaison des contributions.
   - `coefficient_contagion` (< 1) en config, valeur à régler avec la télémétrie (longueur des chaînes, dose atteinte par génération).
-- [ ] **Pas de BFS de gaz pour une entité** (la source bouge à chaque tick) : calcul direct à partir de la distance, comme les zones après explosion (tâche 5).
-- [ ] La contribution des entités s'ajoute aux autres sources (mode `max` / `sum`) et alimente la dose accumulée.
-- [ ] Sources d'entités non sauvegardées : elles vivent et disparaissent avec l'entité.
-- [ ] Retirer `VicinityEffect` (ou le refaire) : sa map `cooldowns` est un champ de l'instance unique de `MobEffect`, donc partagée par tous les porteurs.
+- [x] **Pas de BFS de gaz pour une entité** (la source bouge à chaque tick) : calcul direct à partir de la distance, toutes les 10 ticks (`EMISSION_INTERVAL`), porteurs répartis sur l'intervalle selon leur id.
+- [x] La contribution des entités s'ajoute aux autres débits et alimente la dose accumulée. Plusieurs porteurs sont combinés selon `gas_overlap_mode` (`max` / `sum`), par fenêtre de 10 ticks : débit utilisé = max(fenêtre terminée, fenêtre en cours), sans retard à la montée, une fenêtre de retard à la descente.
+- [x] Sources d'entités non sauvegardées : elles vivent et disparaissent avec la dose de l'entité. La contagion reçue n'est plus sauvegardée non plus (champs `entityRate`, `entityCap`, `entityTicks` retirés du codec) : elle se reconstruit en une fenêtre.
+- [x] Retirer `VicinityEffect` : supprimé, `RadiationEffect` hérite directement de `MobEffect`.
 - [x] Remplacer `applyContagion` pour les sources non-entités (fluide, feu de camp, ventilateur, tuyau) par un débit pendant le contact : `applyContactRate(entité, débit, origine)`, valable 10 ticks après le dernier appel (le tuyau rafraîchit toutes les 5 ticks), le plus fort l'emporte. L'origine est gardée pour la télémétrie.
-- [ ] **Mobs irradiés du mod (mutants) : accumulent sans dégâts, émettent selon leur dose** (décidé le 10/12/2026, croisé avec `PROTOTYPE_EVOLUTION_MOBS_IRRADIES.md`). Le tag `irradiated_immune` garde son nom mais change de sens :
+- [x] **Seuls les êtres vivants portent la radiation** (`RadiationCapability.isAlive` : joueurs et `Mob`). Plainte sur la version publiée : toutes les entités pouvaient être irradiées. Les tableaux, cadres et objets au sol ne sont pas des `LivingEntity` et n'entrent jamais dans le code de radiation ; le porte-armure en est une, il est maintenant immunisé (pas de dose, pas d'émission, pas d'effet). Une donnée laissée sur une entité immunisée (ancienne version, blacklist modifiée) est supprimée à son tick.
+- [x] **Mobs irradiés du mod (mutants) : accumulent sans dégâts, émettent selon leur dose** (décidé le 10/12/2026, croisé avec `PROTOTYPE_EVOLUTION_MOBS_IRRADIES.md`). Le tag `irradiated_immune` garde son nom mais change de sens :
   - une entité taguée **accumule de la dose** (biome, gaz, contacts, contagion) mais ne reçoit **ni dégâts ni effet** (même rendu qu'à résistance 1, sans bloquer le gain) ;
   - elle **émet selon sa dose** comme toute entité irradiée : pas d'émission permanente ni de dose de référence fixe, le plafond de contagion `coefficient × dose` s'applique normalement ;
   - un mutant apprivoisé ramené loin de toute source redescend à 0 en quelques minutes et arrête d'émettre : pas de source permanente à côté de la base ;
-  - `isImmune` ne teste plus ce tag ; la vraie immunité totale reste pour le spectateur, `entity_blacklist` et l'interrupteur général ;
+  - `isImmune` ne teste plus ce tag (nouveau `isAdapted`) ; la vraie immunité totale reste pour le spectateur, `entity_blacklist` et l'interrupteur général. L'explosion nucléaire garde sa réduction de dégâts pour ce tag ;
   - la mutation (prototype) progresse tant que la dose accumulée est > 0 ;
   - écarté : émission réservée aux mobs agressifs (aucun des 4 mutants n'est agressif, et ils ne le deviendront pas : l'agressivité générale a été retirée du prototype de mutation) ;
   - piste pour plus tard : force d'émission qui augmente avec le niveau de mutation.
