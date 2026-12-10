@@ -3,7 +3,7 @@ package net.nuclearteam.createnuclear.content.radiation;
 import java.util.Locale;
 
 /**
- * Where a radiation contagion comes from ({@code RadiationCapability.applyContagion}).
+ * Where a radiation contagion comes from ({@code RadiationCapability.applyContactRate}, {@code applyEntityContagion}).
  * Only used by telemetry: every origin behaves the same in game.
  */
 public enum ContagionOrigin {

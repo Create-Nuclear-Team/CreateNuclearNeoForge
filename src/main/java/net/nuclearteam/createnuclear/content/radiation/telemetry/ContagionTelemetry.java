@@ -15,7 +15,7 @@ import java.util.*;
 
 /**
  * Contagion side of the {@value RadiationTelemetryModule#ID} module, called by
- * {@code RadiationCapability.applyContagion} (each application) and by {@link RadiationTelemetry}
+ * {@code RadiationCapability.applyContactRate / applyEntityContagion} (each application) and by {@link RadiationTelemetry}
  * (each exposure tick).
  * <ul>
  *   <li>metrics ({@code contagion}): applications and episode starts per origin
@@ -71,7 +71,7 @@ public final class ContagionTelemetry {
 
     /**
      * A contagion is applied to an entity. Only called while the module is recorded, on the server,
-     * for entities that can be irradiated ({@code applyContagion} checks it first).
+     * for entities that can be irradiated (the apply methods check it first).
      *
      * @param carrier       the irradiated entity passing it on, {@code null} for a block or fluid source
      * @param dose          dose of the contagion

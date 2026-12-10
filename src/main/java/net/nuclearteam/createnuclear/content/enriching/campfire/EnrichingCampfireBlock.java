@@ -54,7 +54,8 @@ import javax.annotation.ParametersAreNonnullByDefault;
 @ParametersAreNonnullByDefault
 @SuppressWarnings({"deprecation", "unused"})
 public class EnrichingCampfireBlock extends BaseEntityBlock implements SimpleWaterloggedBlock, IBE<EnrichingCampfireBlockEntity> {
-    private static final double CAMPFIRE_DOSE = 5.0D;
+    /** Radiation rate while standing in the lit campfire. */
+    private static final double CAMPFIRE_RATE = 4.0D;
 
     public static final MapCodec<EnrichingCampfireBlock> CODEC = RecordCodecBuilder.mapCodec(
             (enrichChampFireBlock) ->
@@ -89,7 +90,7 @@ public class EnrichingCampfireBlock extends BaseEntityBlock implements SimpleWat
     @Override
     public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
         if (state.getValue(LIT) && entity instanceof LivingEntity livingEntity) {
-            RadiationCapability.applyContagion(livingEntity, CAMPFIRE_DOSE, 100, ContagionOrigin.CAMPFIRE);
+            RadiationCapability.applyContactRate(livingEntity, CAMPFIRE_RATE, ContagionOrigin.CAMPFIRE);
         }
         super.entityInside(state, level, pos, entity);
     }

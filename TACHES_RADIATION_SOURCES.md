@@ -14,7 +14,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | Tâche | État | Prochaine étape |
 |---|---|---|
 | 1. Dose selon la distance (gaz) | **Fait** | Courbe remplacée à la tâche 2 |
-| 2. Effet Irradié : accumulation et contagion | **Partie 1 faite** : courbe sigmoïde, appliquée au gaz (dose instantanée provisoire) | **Prioritaire** : partie 2 (accumulation, nouvelle résistance), puis entités sources |
+| 2. Effet Irradié : accumulation et contagion | **Parties 1 et 2 faites** : courbe sigmoïde, débits, dose accumulée, rémanence, paquets de dose, nouvelle résistance, plafond de contagion | **Prioritaire** : partie 3 (entités sources) ; tester l'équilibrage en jeu |
 | 3. Équilibrage | **Télémétrie étapes 1 à 4 faites**, 2 bugs corrigés | Étape 5 (conséquences), adaptation à la tâche 2, réglages et config |
 | 4. Blocage par les blocs | Modèle décidé (soustractif, zone recalculée, valeur de base), pas commencé. **Confiée à un autre dev** | Trancher le « meilleur chemin » ; data map et valeurs de départ ; nécessaire aux murs des entités sources |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | Pas commencé | Après la tâche 2 |
@@ -46,8 +46,8 @@ Prototype de départ : commit `94c21e5`. État après les commits jusqu'à `8789
 | `gas/RadiationGasExposure` | Concentration → exposition (courbe exponentielle, `curve`, `SATURATION = 15`) → dose (`MAX_DOSE = 60`) |
 | `gas/GasTuning` | Préréglages dev : `rangePerStrength`, `falloff`, `curve` |
 | `gas/RadiationGasBlock` | Rendu uniquement (futurs faux blocs). Son `randomTick` supprime le gaz posé par le prototype |
-| `capability/RadiationCapability` | Chaque tick : `(items + biome + contagion + gaz) × (1 − résistance)` → palier immédiat → effet de 100 ticks |
-| `RadiationEffect` + `effects/VicinityEffect` | Malus d'attributs, dégâts `2^niveau × (1 − résistance)` toutes les 5 ticks, contagion fixe (15 pendant 300 ticks, rayon 10) |
+| `capability/RadiationCapability` | Chaque tick : débits (items, biome, gaz, contacts, contagion plafonnée) → gain `× gain_speed × (1 − résistance)` → dose accumulée (rémanence puis perte linéaire) → palier → effet de 100 ticks. Paquets de dose pour les apports ponctuels |
+| `RadiationEffect` + `effects/VicinityEffect` | Malus d'attributs, dégâts `2^niveau × (1 − résistance)` toutes les 5 ticks, aucun effet à résistance 1, contagion par débit `1 × niveau` pendant 110 ticks, rayon 10, plafonnée à `contagion_coefficient × dose du porteur` (forme provisoire jusqu'à la partie 3) |
 | `telemetry/*` | Module `radiation` : exposition, gaz, contagion |
 
 ## Décisions
@@ -70,9 +70,9 @@ Prototype de départ : commit `94c21e5`. État après les commits jusqu'à `8789
 | Montée de l'effet | **Accumulation dans le temps** : la dose reçue à chaque tick alimente une valeur accumulée, et c'est elle qui donne le niveau de Radiation. Le modèle actuel, où le niveau suit la dose instantanée, n'est qu'une étape intermédiaire. |
 | Courbe de distance | **Sigmoïde paramétrable** (taille de zone, raideur, centre, plancher en bordure), commune à toutes les sources spatiales. **Elle remplace la courbe actuelle du gaz** (`falloff`, `edgeFade`, courbe d'exposition, `MAX_DOSE`). |
 | Sources accumulées | **Toutes** : items portés, biome, gaz, entités sources, zones, sources de contact deviennent un débit qui remplit la dose accumulée. Les apports ponctuels (potions, yellowcake…) ajoutent un **paquet de dose** d'un coup. |
-| Plafond de dose | **Aucun** : même une source faible finit par donner Radiation IV, simplement plus lentement. Seule exception : la contagion entre entités, plafonnée (voir « Contagion entre entités »). |
+| Plafond de dose | **`max_dose` (75 par défaut)**, au-dessus du seuil de Radiation IV : même une source faible finit par donner Radiation IV, simplement plus lentement, mais le temps de récupération reste borné (sous IV en ~50 s, à 0 en ~150 s après la rémanence). La contagion entre entités a en plus son propre plafond (voir « Contagion entre entités »). (Révisé le 10/12/2026 : sans plafond, un long séjour en zone irradiée imposait une attente interminable ; préféré à une redescente qui accélère, plus difficile à régler et sans borne.) |
 | Redescente | **Rémanence puis linéaire** : aucune perte pendant un délai après la dernière exposition, puis perte constante. |
-| Résistance | **Ralentit uniquement le gain de dose** : `gain × (1 − résistance)`, 1 = plus aucun gain. La dose déjà accumulée reste et redescend normalement. Ne réduit plus ni le palier ni les dégâts. |
+| Résistance | **Ralentit le gain et réduit les dégâts**, même quand on est déjà irradié : `gain × (1 − résistance)` et `dégâts × (1 − résistance)`. À 1 (combinaison complète, iode) : aucun gain et **aucun effet** (ni dégâts ni ralentissement) ; la dose reste et redescend normalement, l'effet revient si on retire la protection avant 0. Ne réduit pas la dose déjà accumulée. (Révisé le 10/12/2026 : la version « ralentit uniquement le gain » rendait la combinaison inutile une fois irradié.) |
 | Contagion entre entités | **L'entité irradiée est une source** : force et rayon qui dépendent de son niveau, même courbe de distance. Elle remplace la contagion actuelle (dose fixe de 15 pendant 300 ticks à toute entité dans un rayon de 10 blocs). **Plafond de contagion** : une entité ne peut pas faire monter un voisin au-delà de `coefficient_contagion × sa propre dose accumulée` (coefficient < 1). |
 | Murs | **Blocage soustractif** : chaque bloc a une valeur de blocage (ex. feuilles 1, plomb 100) qui se soustrait à la force de la source. Force 40 derrière une planche à 10 → 30. La taille de la zone derrière le mur est recalculée avec la force restante. Les blocs non listés ont une valeur de base. |
 
@@ -104,14 +104,14 @@ Fait (modèle instantané, étape intermédiaire) :
 #### Décisions prises
 
 - **Courbe de proximité : sigmoïde.**
-- **Résistance : elle ralentit uniquement le gain de dose.** `gain × (1 − résistance)` : 0 = aucun ralentissement, 0,5 = gain deux fois plus lent, 1 = immunité (aucun gain). La dose déjà accumulée n'est **pas** réduite par la résistance : elle reste et redescend normalement. La résistance ne réduit plus ni le palier ni les dégâts (fin de la double application actuelle sur `totalRaw` et dans `RadiationEffect.applyEffectTick`).
+- **Résistance : elle ralentit le gain et réduit les dégâts.** `gain × (1 − résistance)` : 0 = aucun ralentissement, 0,5 = gain deux fois plus lent, 1 = aucun gain. Les dégâts sont réduits de la même façon, **même quand on est déjà irradié** : la combinaison doit rester utile une fois contaminé (décision du 10/12/2026, retour de gameplay ; la première version « gain uniquement » laissait un joueur en combinaison complète prendre tous les dégâts). À résistance 1, l'effet n'est pas posé du tout. La dose déjà accumulée n'est **pas** réduite par la résistance : elle reste et redescend normalement. La résistance ne réduit plus le palier (fin de la double application sur `totalRaw`).
 - **Portée d'une entité source : dépend de son niveau de Radiation.** Proposition : `rayon_par_niveau × (niveau + 1)`, par exemple 3 blocs par niveau → I : 3, II : 6, III : 9, IV : 12. En config.
 - **Murs : blocage soustractif**, zone recalculée avec la force restante, valeur de base pour les blocs non listés (voir la tâche 4).
 - **Toutes les sources s'accumulent** :
   - **débit** pour ce qui agit dans la durée : items portés, biome, gaz, entités sources, zones d'explosion, et les sources de contact (fluide d'uranium, feu de camp, ventilateur, fuite de tuyau) tant que dure le contact, à la place de `applyContagion(dose, durée)`. Un seul modèle : la résistance s'applique partout de la même façon, la télémétrie et le Geiger ne lisent qu'une valeur ;
   - **paquet de dose** ajouté d'un coup pour les apports ponctuels : potions de radiation, yellowcake mangé, et l'API pour les addons. Règle au passage le bug des potions annulées ;
   - les items ont leur propre facteur de débit (une barre d'uranium vaut 100 aujourd'hui, ce serait énorme en débit). Transporter de l'uranium irradie lentement, ce qui pousse à le stocker.
-- **Pas de plafond de dose** : même une source faible finit par donner Radiation IV, simplement plus lentement. Le temps pour atteindre un palier vaut `seuil / (débit × vitesse_gain × (1 − résistance))`.
+- **Plafond de dose `max_dose`** (révisé le 10/12/2026, d'abord « pas de plafond ») : placé au-dessus du seuil de Radiation IV, il garde la règle « même une source faible finit par donner Radiation IV, simplement plus lentement » et borne le temps de récupération. Le temps pour atteindre un palier vaut `seuil / (débit × vitesse_gain × (1 − résistance))`.
 - **Redescente : rémanence puis linéaire.** Aucune perte pendant `délai_rémanence` ticks après le dernier gain, puis perte constante de `perte_par_tick`. Le délai repart de zéro dès qu'on regagne de la dose.
 - **Plafond de contagion entre entités** (décidé le 10/12/2026). Problème : sans plafond de dose, avec une rémanence qui repart à chaque gain et des entités sources, deux mobs irradiés côte à côte se renverraient de la dose sans fin. Chacun gagne un peu à chaque tick, la redescente ne démarre jamais, et les deux finissent en Radiation IV loin de toute source. Un coefficient < 1 sur la **force** ralentit la montée sans l'arrêter, et en mode `sum` les contributions d'un groupe s'additionnent.
   - Règle : le gain venu d'une entité source n'est appliqué que tant que la dose du voisin est sous `coefficient_contagion × dose accumulée du porteur`, et il est rogné pour ne pas dépasser ce plafond. Avec plusieurs porteurs, le plafond est celui du porteur le plus irradié (le plus haut, pas la somme).
@@ -152,23 +152,42 @@ Avec `x = d / R` (0 à la source, 1 en bordure), `plancher` = valeur en bordure,
 - [x] Exposition en pourcentage (Geiger, debug) = `débit / débit maximal`, plafonnée à 100 % en mode `sum`.
   - Débit maximal de référence : `REFERENCE_MAX_RATE` = 15 (force 15 au pied de la source, la plus forte du bloc de debug).
   - Le Geiger additionne encore des doses instantanées (gaz, biome, items) : elles sont ramenées sur la même échelle par `toExposurePercent` (dose / (15 × 2,5)). Effet de bord : le biome `Irradiated Land` (25) se lit maintenant ~67 % au lieu de ~42 % (palier haut). Provisoire, comme `TEMP_DOSE_PER_RATE`.
-- [ ] Mettre à jour `/cn radiationGas [pos]` et `/cn radiationGas profile <force>` : concentration, proximité, débit, et temps nécessaire pour atteindre chaque palier, par distance.
-  - Fait : proximité, débit, exposition, dose (provisoire) et niveau, par distance. **Reste** : le temps pour atteindre chaque palier, qui dépend de l'accumulation (partie 2).
+- [x] Mettre à jour `/cn radiationGas [pos]` et `/cn radiationGas profile <force>` : concentration, proximité, débit, et temps nécessaire pour atteindre chaque palier, par distance.
+  - Fait : proximité, débit, exposition, gain par seconde et temps pour atteindre Radiation II / III / IV par distance (`profile`) ; débit, exposition, dose accumulée, délai avant la redescente et résistance du joueur (`/cn radiationGas`).
 - [ ] Mettre à jour la télémétrie du gaz et de l'exposition (répartition de la dose → répartition du débit, dose accumulée).
+  - Fait (minimum pour garder la télémétrie juste) : `Dose` contient les débits et `total` la dose accumulée ; métrique `gas_dose` renommée `gas_rate`. **Reste** (tâche 3) : gain, redescente, temps passé au plafond de contagion.
 
 #### Accumulation dans le temps
 
-Aujourd'hui, `RadiationCapability.tickRadiation` recalcule `totalRaw` à chaque tick et en déduit directement le palier : on est en Radiation III dès le premier tick près d'une source, et l'effet disparaît dès qu'on s'en éloigne.
+Fait (tâche 2, partie 2). Avant : `tickRadiation` recalculait `totalRaw` à chaque tick et en déduisait directement le palier.
 
-- [ ] Stocker une **dose accumulée** dans l'attachment `RADIATION` (codec, stream codec, synchronisation), plus le temps écoulé depuis le début de la redescente.
-- [ ] **Gain** par tick : `gain = débit total × vitesse_gain × (1 − résistance)`, sans plafond. Le débit total additionne items, biome, gaz, entités, zones et contacts (gaz et autres sources spatiales combinés selon le mode `max` / `sum`).
-- [ ] **Paquets de dose** : méthode qui ajoute une quantité fixe à la dose accumulée, elle aussi multipliée par `(1 − résistance)`. Utilisée par les potions de radiation et le yellowcake.
-- [ ] **Redescente** quand le gain est nul (plus de débit, ou résistance 1) : rémanence pendant `délai_rémanence`, puis `− perte_par_tick` jusqu'à 0. Le niveau redescend palier par palier au lieu de disparaître d'un coup.
-- [ ] Le palier de Radiation est calculé à partir de la dose accumulée (`getAmplifier`), plus à partir de la dose instantanée.
-- [ ] **Résistance** : retirer `× (1 − résistance)` de `totalRaw` et des dégâts (`RadiationEffect.applyEffectTick`), l'appliquer seulement au gain.
-- [ ] **Entités à résistance 1** : aujourd'hui, `canBeIrradiated` renvoie `false` dès que la résistance atteint 1, et `tickRadiation` s'arrête tout de suite. Avec le nouveau modèle, la dose serait figée au lieu de redescendre. Séparer les deux cas : l'immunité totale (tag `irradiated_immune`, `entity_blacklist`, spectateur) saute tout ; une résistance de 1 bloque seulement le gain, la redescente et l'effet continuent.
-- [ ] Revoir `RadiationCapability.applyEffects` : il retire l'effet dès que la dose instantanée vaut 0. Conséquence relevée dans le code (à vérifier en jeu) : les potions de radiation, le yellowcake mangé et `/effect` sont annulés au tick suivant sur toute entité irradiable sans autre source. La potion et le yellowcake passent par les paquets de dose au lieu de poser l'effet directement.
-- [ ] Paramètres réglables : `vitesse_gain`, facteur de débit des items, débit du biome, débits des sources de contact, taille des paquets de dose, `délai_rémanence`, `perte_par_tick`.
+- [x] **Dose accumulée** dans l'attachment `RADIATION` (`dose`, `decayDelay`), sauvegardée et synchronisée. Le stream codec ne contient plus que ce qui sert au client (dose, délai, radiation des items, lecture du Geiger).
+- [x] **Gain** par tick : `débit total × gain_speed / 20 × (1 − résistance)`, dose plafonnée à `max_dose` (paquets compris ; ramenée au plafond si la config baisse). Débit total = items (`× item_rate_factor`) + biome (`× biome_rate_factor`) + gaz + contacts. Les zones viendront avec la tâche 5, les entités sources avec la partie 3.
+- [x] **Paquets de dose** : `RadiationCapability.addDosePacket(entité, quantité)`, multiplié par `(1 − résistance)`, relance le délai de rémanence.
+  - Tout effet Radiation posé de l'extérieur (potions, yellowcake, `/effect`, autres mods) est intercepté (`MobEffectEvent.Applicable`) et converti en paquet : `seuil du niveau de l'effet + secondes × effect_dose_per_second` (seuil : 0 pour Radiation I, puis `radiation_level_1..3`). L'effet donne exactement son niveau, sa durée ajoute une marge. L'effet lui-même n'est pas posé. Un effet infini compte pour 60 s.
+  - Première version `(amplificateur + 1) × secondes × 0,25` abandonnée : une potion forte dure moitié moins longtemps, donc les potions I et II donnaient presque la même dose (11,25 et 10).
+  - Valeurs par défaut (0,1) : potion de Radiation I (45 s) → 4,5 ; longue (90 s) → 9 (Radiation I) ; forte (20 s, niveau II) → 12 (Radiation II) ; yellowcake (30 s, niveau III) → 28 (Radiation III).
+  - Conséquence : le lait ne soigne plus la radiation (l'effet revient au tick suivant tant que la dose est là). La décontamination reste une idée pour plus tard.
+- [x] **Redescente** quand le gain est nul : rémanence pendant `decay_delay` secondes, puis `− decay_per_second` par seconde jusqu'à 0. Tout gain relance le délai.
+- [x] Le palier est calculé à partir de la dose accumulée (`getAmplifier`).
+- [x] **Résistance** retirée du total (le palier suit la dose accumulée) ; appliquée au gain et aux dégâts (`RadiationEffect.applyEffectTick` : `2^niveau × (1 − résistance)`). À résistance 1, pas d'effet (`amp = -1`).
+- [x] **Entités à résistance 1** : `isImmune` (spectateur, tag `irradiated_immune`, `entity_blacklist`, interrupteur général) saute tout le tick ; `canBeIrradiated` = pas immunisé et résistance < 1 (peut encore gagner de la dose). Une entité à résistance 1 redescend normalement, sans effet ; l'effet revient si la protection est retirée avant que la dose soit à 0.
+- [x] `applyEffects` : l'effet suit la dose accumulée ; les potions et le yellowcake passent par les paquets (voir plus haut), ils ne sont plus annulés.
+- [x] Les mobs n'ont plus d'attachment tant que rien ne les irradie (`getExistingData`) : avant, `getData` en créait un sur toutes les entités vivantes du monde.
+- [x] Paramètres réglables en config serveur (`CRadiation`) :
+
+  | Clé | Défaut | Effet |
+  |---|---|---|
+  | `gain_speed` | 0,25 | dose gagnée par seconde et par point de débit |
+  | `item_rate_factor` | 0,02 | débit par point de radiation d'item (barre d'uranium 100 → 2) |
+  | `biome_rate_factor` | 0,1 | débit par point de radiation de biome (`Irradiated Land` 25 → 2,5) |
+  | `decay_delay` | 10 s | rémanence |
+  | `decay_per_second` | 0,5 | perte par seconde après la rémanence (Radiation IV, 50 → 0 en 100 s) |
+  | `effect_dose_per_second` | 0,1 | marge par seconde d'effet, ajoutée au seuil du niveau de l'effet |
+  | `max_dose` | 75 | dose accumulée maximale (au-dessus du seuil de Radiation IV, 50) |
+  | `contagion_coefficient` | 0,5 | plafond de contagion entre entités |
+
+  Débits des contacts (constantes dans le code, à régler avec la télémétrie) : fluide d'uranium 10, tuyau qui fuit 20, ventilateur d'enrichissement 6, feu de camp 4. Exemples de temps avec ces valeurs (`/cn radiationGas profile 15`) : à 1 bloc d'une source de force 15, Radiation IV en ~14 s ; en bordure, ~2 min 15 s. Une barre d'uranium en poche : Radiation II en 20 s, IV en 100 s.
 
 #### Contagion : l'entité irradiée devient une source
 
@@ -176,14 +195,15 @@ Aujourd'hui (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5
 
 - [ ] Remplacer `onContaminate` par une **source d'entité** : force = `force_par_niveau × (niveau + 1)`, rayon qui dépend du niveau (proposition : `rayon_par_niveau × (niveau + 1)`), contribution chez le voisin = force × `proximité(d)`.
 - [ ] **Murs** : raycast de la source vers la cible, somme des blocages des blocs traversés (tâche 4) ; contribution calculée avec la force restante et le rayon recalculé pour cette force. Remplace la boîte actuelle de ±10 blocs, qui traverse les murs.
-- [ ] **Plafond de contagion** (décidé, voir « Décisions prises ») : gain venu d'une entité appliqué seulement sous `coefficient_contagion × dose du porteur`, rogné au plafond ; avec plusieurs porteurs, plafond du plus irradié. C'est ce plafond, et non la force, qui garantit que la contagion s'éteint loin de la source d'origine.
+- [x] **Plafond de contagion** (décidé, voir « Décisions prises ») : gain venu d'une entité appliqué seulement sous `coefficient_contagion × dose du porteur`, rogné au plafond ; avec plusieurs porteurs, plafond du plus irradié. C'est ce plafond, et non la force, qui garantit que la contagion s'éteint loin de la source d'origine.
   - Il faut donc connaître, pour chaque voisin, la dose du porteur le plus irradié qui l'atteint : garder ce maximum en même temps que la somme ou le max des contributions.
+  - Fait dès la partie 2 sur la contagion actuelle (`applyEntityContagion` : débit `1 × niveau du porteur` pendant 110 ticks, plafond gardé au maximum des porteurs). La partie 3 remplace le débit et le rayon par la source spatiale, le plafond reste.
   - `coefficient_contagion` (< 1) en config, valeur à régler avec la télémétrie (longueur des chaînes, dose atteinte par génération).
 - [ ] **Pas de BFS de gaz pour une entité** (la source bouge à chaque tick) : calcul direct à partir de la distance, comme les zones après explosion (tâche 5).
 - [ ] La contribution des entités s'ajoute aux autres sources (mode `max` / `sum`) et alimente la dose accumulée.
 - [ ] Sources d'entités non sauvegardées : elles vivent et disparaissent avec l'entité.
 - [ ] Retirer `VicinityEffect` (ou le refaire) : sa map `cooldowns` est un champ de l'instance unique de `MobEffect`, donc partagée par tous les porteurs.
-- [ ] Remplacer `applyContagion` pour les sources non-entités (fluide, feu de camp, ventilateur, tuyau) par un débit pendant le contact. Garder l'origine pour la télémétrie (`ContagionOrigin`, puis `IContagionOrigin` de la tâche 8).
+- [x] Remplacer `applyContagion` pour les sources non-entités (fluide, feu de camp, ventilateur, tuyau) par un débit pendant le contact : `applyContactRate(entité, débit, origine)`, valable 10 ticks après le dernier appel (le tuyau rafraîchit toutes les 5 ticks), le plus fort l'emporte. L'origine est gardée pour la télémétrie.
 - [ ] **Incertain : mobs irradiés du mod sources permanentes.** Piste discutée avec un autre dev : les mobs irradiés du mod (`IrradiatedCat`, `IrradiatedChicken`, `IrradiatedCow`, `IrradiatedWolf`) émettraient de la radiation en permanence, même sans dose accumulée. Pas tranché, à confirmer avant de l'implémenter. Points à vérifier si on le garde :
   - force et portée fixes, ou liées à un niveau propre au mob ;
   - effet sur une ferme ou un chat apprivoisé (source permanente à côté de la base) ;
@@ -229,12 +249,12 @@ Reste à faire :
 Constats ouverts :
 
 - [ ] **Coût du gaz pour le serveur.** Tests du 06/12 : un nuage de force 15 en plein air fait **8 599 cellules** une fois `FULL`, 6,5 à 14 ms par mise à jour. Avec deux sources, p95 de la dimension à **28–33 ms en un seul tick** (budget : 50 ms), un tick sur 20. Un nuage `FULL` refait chaque seconde le même BFS : piste de cache (recalcul seulement si un bloc ou la force change), ou étalement des sources sur plusieurs ticks. À mesurer avec plusieurs sources avant de décider.
-- [ ] **Contagion du fluide d'uranium aléatoire.** `CNFluids.handleFluidEffect` écoute `LivingVisibilityEvent` (déclenché seulement quand un mob calcule la visibilité de l'entité), puis filtre sur `tickCount % 20`. Au test : 3 applications en ~220 ticks au lieu d'une toutes les 20 ticks. Le gel de l'azote liquide passe par le même événement. À corriger (par exemple avec `EntityTickEvent`), à faire avant ou avec la tâche 2 puisque le fluide devient une source de débit.
+- [x] **Contagion du fluide d'uranium aléatoire.** Corrigé avec la tâche 2 : `handleFluidEffect` écoute `EntityTickEvent.Post` (chaque tick), le fluide donne un débit de contact. Le gel de l'azote et la brûlure du thorium s'appliquent aussi à chaque tick désormais. `CNFluids.handleFluidEffect` écoute `LivingVisibilityEvent` (déclenché seulement quand un mob calcule la visibilité de l'entité), puis filtre sur `tickCount % 20`. Au test : 3 applications en ~220 ticks au lieu d'une toutes les 20 ticks. Le gel de l'azote liquide passe par le même événement. À corriger (par exemple avec `EntityTickEvent`), à faire avant ou avec la tâche 2 puisque le fluide devient une source de débit.
 - [ ] **Radiation I sur toute la portée** : toute dose > 0 donne Radiation I (confirmé en jeu dès 0,05 de gaz). À revoir avec l'accumulation : les paliers s'appliquent à la dose accumulée, et le plancher de la courbe fixe la dose en bordure. Faut-il un seuil « sans effet » ?
 - [ ] **Contagion auto-entretenue dans un groupe de mobs** : ~50 mobs irradiés en moyenne avec `contagion=15`, joueur en Radiation II loin de la source, Radiation IV atteignable par gaz 37 + contagion 15 (7 ticks-mob en IV). La télémétrie du 06/12 montre surtout un renouvellement continu (923 débuts d'épisode sur 923, 5 `chained`, génération max 2) ; les 10 chauves-souris suivies disparaissent du log ~60 ticks après leur contamination, sans `contagion ended`. **Hypothèse, pas encore confirmée** : les chauves-souris meurent (6 PV, Radiation II ; les frames d'invulnérabilité ne laissent sans doute passer qu'un coup sur deux, pas de `BYPASSES_COOLDOWN`). À confirmer avec les morts de l'étape 5. Le plafond de contagion de la tâche 2 (`coefficient_contagion × dose du porteur`) règle la boucle dans tous les cas.
 - Tranchés (référence pour les réglages) :
   - **Pente très raide** (62 % à 1 bloc, 14 % à 5 blocs) : réglée par la nouvelle courbe de proximité (tâche 2).
-  - **Radiation IV hors d'atteinte avec une seule source** (max 37 à 1 bloc, seul `sum` atteint 60) : réglé par l'accumulation sans plafond (tâche 2). Radiation IV devient atteignable avec n'importe quelle source, en un temps qui dépend du débit. Vérifier les durées avec la commande `profile`.
+  - **Radiation IV hors d'atteinte avec une seule source** (max 37 à 1 bloc, seul `sum` atteint 60) : réglé par l'accumulation (tâche 2), avec un plafond `max_dose` au-dessus du seuil de Radiation IV. Radiation IV devient atteignable avec n'importe quelle source, en un temps qui dépend du débit. Vérifier les durées avec la commande `profile`.
 
 ### 4. Blocage des radiations par les blocs — modèle décidé, pas commencé
 
@@ -315,8 +335,9 @@ Existe déjà : `RadiationGasManager.DEBUG_PARTICLES` (particules envoyées par 
 - [ ] Mode visible : **faux blocs** envoyés à ce joueur seulement (`ClientboundBlockUpdatePacket` avec `RadiationGasBlock`), renvoyés à chaque mise à jour (20 ticks) ; vrai état des blocs renvoyé au passage en mode invisible ou à la déconnexion.
 - [ ] Ranger les commandes sous `/cn radiation ...` : `/cn radiationGas` et `/cn radiationInfo` existent aujourd'hui à la racine de `/cn`.
 - [ ] **`/cn radiationInfo <cibles>`** (outil pour retrouver l'entité qui contamine un joueur, par exemple `@e[distance=..12]`) :
-  - **Bug** : `target.getData(...)` crée l'attachement `RADIATION` sur chaque entité ciblée (tableaux, cadres, porte-armures, objets au sol), qui est ensuite sauvegardé. Utiliser `getExistingData` / `hasData` et afficher « aucune donnée ».
+  - **Bug (corrigé avec la tâche 2)** : `target.getData(...)` créait l'attachement `RADIATION` sur chaque entité ciblée (tableaux, cadres, porte-armures, objets au sol), qui est ensuite sauvegardé. Utiliser `getExistingData` / `hasData` et afficher « aucune donnée ».
   - Ajouter ce qui identifie un porteur : effet Radiation (niveau, durée), position, débit de gaz, dose accumulée (tâche 2), résistance, état de protection (`isInvulnerable`, `isAffectedByPotions`). Aujourd'hui, un mob irradié par le biome ou le gaz affiche zéro partout alors qu'il contamine ses voisins.
+  - Fait avec la tâche 2 : dose accumulée et palier, délai avant la redescente, radiation des items, débit de contact, débit et plafond de la contagion reçue (valeurs en `%s`, `%d` n'étant pas supporté par les traductions). **Reste** : position, débit de gaz, résistance, état de protection.
   - Filtre : n'afficher que les entités irradiées (ou sources).
 - [ ] `RadiationGasBlock` ne sert plus qu'au rendu des faux blocs. Son `randomTick` de nettoyage peut être retiré quand plus aucun monde de test ne contient de gaz posé par le prototype.
 
@@ -342,7 +363,8 @@ Un seul son : un clic court en mono (`geiger/click`, 3 variantes de 45 ms extrai
   - `geiger_requires_item` est **activé par défaut**, maintenant que l'objet existe.
 - [x] Config client : `geiger_volume` (0 à 1), en plus du curseur de volume Joueurs.
 - [ ] Recette du Compteur Geiger.
-- [ ] **Adapter à la tâche 2** : la lecture vaut aujourd'hui `dose / MAX_DOSE` (`RadiationGasExposure.toExposurePercent`, appelé par `GeigerExposure`). `MAX_DOSE` disparaît avec la courbe sigmoïde : passer à `débit / débit maximal`, plafonné à 100 % en mode `sum`. Revoir les seuils par défaut des paliers (0, 15, 40 %) avec la nouvelle courbe.
+- [x] **Adapter à la tâche 2** : la lecture vaut `débit / débit maximal de référence` (15), plafonnée à 100 % : gaz + biome × `biome_rate_factor` (+ items × `item_rate_factor` si `geiger_counts_items`). `Irradiated Land` se lit ~17 % (palier moyen).
+- [ ] Revoir les seuils par défaut des paliers (0, 15, 40 %) en jeu avec la nouvelle courbe (force 15 : 99 % à 1 bloc, 73 % à 5 blocs, 24 % à 8 blocs, 10 % en bordure).
 - [ ] À trancher : les entités irradiées (sources depuis la tâche 2) font-elles crépiter le Geiger ?
 
 ### 8. API publique pour les autres mods et addons — en dernier

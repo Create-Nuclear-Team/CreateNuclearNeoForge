@@ -23,6 +23,14 @@ public class CRadiation extends ConfigBase {
     public final ConfigInt amplifierLevel3 = i(3, 0, 10, "amplifier_level_3", Comments.amplifierLevel3);
     public final ConfigEnum<GasOverlapMode> gasOverlapMode = e(GasOverlapMode.MAX, "gas_overlap_mode", Comments.gasOverlapMode);
     public final ConfigBool gasAffectsMobs = b(true, "gas_affects_mobs", Comments.gasAffectsMobs);
+    public final ConfigFloat gainSpeed = f(0.25f, 0, 100, "gain_speed", Comments.gainSpeed);
+    public final ConfigFloat itemRateFactor = f(0.02f, 0, 10, "item_rate_factor", Comments.itemRateFactor);
+    public final ConfigFloat biomeRateFactor = f(0.1f, 0, 10, "biome_rate_factor", Comments.biomeRateFactor);
+    public final ConfigFloat maxDose = f(75f, 1, MAX_THRESHOLD, "max_dose", Comments.maxDose);
+    public final ConfigInt decayDelay = i(10, 0, 3600, "decay_delay", Comments.decayDelay);
+    public final ConfigFloat decayPerSecond = f(0.5f, 0, 1000, "decay_per_second", Comments.decayPerSecond);
+    public final ConfigFloat effectDosePerSecond = f(0.1f, 0, 100, "effect_dose_per_second", Comments.effectDosePerSecond);
+    public final ConfigFloat contagionCoefficient = f(0.5f, 0, 0.99f, "contagion_coefficient", Comments.contagionCoefficient);
     public final ConfigBool geigerEnabled = b(true, "geiger_enabled", Comments.geigerEnabled);
     public final ConfigBool geigerRequiresItem = b(true, "geiger_requires_item", Comments.geigerRequiresItem);
     public final ConfigBool geigerCountsItems = b(false, "geiger_counts_items", Comments.geigerCountsItems);
@@ -40,11 +48,11 @@ public class CRadiation extends ConfigBase {
     private static class Comments {
         static String enabled = "Global radiation switch. When disabled, no radiation effect is applied at all: "
                 + "items, biomes, contagion and radiation gas. The key name is kept for compatibility.";
-        static String radiationLevel1 = "Radiation value from which Radiation II applies (amplifier_level_1).\n"
-                + "Any value above 0 and below this threshold applies Radiation I (amplifier_level_0).";
-        static String radiationLevel2 = "Radiation value from which Radiation III applies (amplifier_level_2). "
+        static String radiationLevel1 = "Accumulated dose from which Radiation II applies (amplifier_level_1).\n"
+                + "Any dose above 0 and below this threshold applies Radiation I (amplifier_level_0).";
+        static String radiationLevel2 = "Accumulated dose from which Radiation III applies (amplifier_level_2). "
                 + "Should be greater than radiation_level_1.";
-        static String radiationLevel3 = "Radiation value from which Radiation IV applies (amplifier_level_3). "
+        static String radiationLevel3 = "Accumulated dose from which Radiation IV applies (amplifier_level_3). "
                 + "Should be greater than radiation_level_2.";
         static String amplifierLevel0 = "Effect amplifier applied above 0 and below radiation_level_1 (0 = Radiation I).";
         static String amplifierLevel1 = "Effect amplifier applied from radiation_level_1 (1 = Radiation II).";
@@ -63,6 +71,27 @@ public class CRadiation extends ConfigBase {
         static String gasAffectsMobs = "When enabled, radiation gas also irradiates mobs, not only players.\n"
                 + "To exclude specific mobs, add them to the entity type tag createnuclear:irradiated_immune "
                 + "or to lists.entity_blacklist.";
+        static String gainSpeed = "Accumulated dose gained per second for each point of radiation rate, before resistance.\n"
+                + "Every source (items, biome, gas, contacts, irradiated entities) is a rate that fills the accumulated dose; "
+                + "the Radiation level follows that dose (radiation_level_1..3). There is no cap: even a weak source "
+                + "ends up giving Radiation IV, only more slowly.\n"
+                + "Example with 0.25: a rate of 14.8 (1 block from a strength 15 source) reaches 50 in ~14 s.";
+        static String itemRateFactor = "Radiation rate per point of item radiation (registry values: a uranium rod is 100, "
+                + "raw uranium 3 per item). 0.02 => one uranium rod gives a rate of 2.";
+        static String biomeRateFactor = "Radiation rate per point of biome radiation (Irradiated Land is 25). 0.1 => rate 2.5.";
+        static String maxDose = "Maximum accumulated dose. Keep it above radiation_level_3, so that every source can still "
+                + "give Radiation IV. Bounds the recovery time after a long stay in an irradiated area: "
+                + "with 75 and decay_per_second 0.5, below Radiation IV in ~50 s and back to 0 in ~150 s (after decay_delay).";
+        static String decayDelay = "Seconds without any gain before the accumulated dose starts decreasing.\n"
+                + "Any new gain restarts the delay.";
+        static String decayPerSecond = "Accumulated dose lost per second once decay_delay has passed.";
+        static String effectDosePerSecond = "A Radiation effect applied from outside (potion, yellowcake, /effect, other mods) "
+                + "is converted into a one-off dose: the threshold of its level (0 for Radiation I, then radiation_level_1..3) "
+                + "+ seconds × this value, before resistance. The effect gives its level; its duration adds a margin.\n"
+                + "Example with 0.1: Radiation potion I (45 s) => 4.5; potion II (20 s) => 12; yellowcake (Radiation III, 30 s) => 28.";
+        static String contagionCoefficient = "Contagion between entities is capped: an irradiated entity cannot raise a "
+                + "neighbour's dose above this coefficient × its own dose. Must stay below 1, so that a group of "
+                + "irradiated mobs cannot keep each other irradiated forever.";
         static String geigerEnabled = "Enable the Geiger counter clicks heard by players exposed to radiation.";
         static String geigerRequiresItem = "When enabled, a player only hears the clicks while holding an item of the "
                 + "createnuclear:geiger_detectors item tag in the main hand or offhand (the Geiger Counter by default).\n"

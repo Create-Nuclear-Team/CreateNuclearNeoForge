@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.createmod.catnip.lang.LangBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -17,6 +18,7 @@ import net.nuclearteam.createnuclear.foundation.utility.CreateNuclearLang;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
+import java.util.Locale;
 
 public class RadiationInfoCommand {
     private static final String ARGUMENT_NAME = "targets";
@@ -36,21 +38,39 @@ public class RadiationInfoCommand {
         Collection<? extends Entity> targets = EntityArgument.getEntities(ctx, ARGUMENT_NAME);
 
         for (Entity target : targets) {
-            RadiationCapability radiationCapability = target.getData(CNAttachmentTypes.RADIATION);
+            // getExistingData, not getData: getData would create (and save) an attachment on every targeted
+            // entity, paintings and dropped items included.
+            RadiationCapability cap = target.getExistingData(CNAttachmentTypes.RADIATION).orElse(null);
 
-            MutableComponent component = CreateNuclearLang.builder()
+            LangBuilder builder = CreateNuclearLang.builder()
                 .add(Component.literal("=".repeat(COUNT_CARACTERE)))
                 .newLine()
                 .add(CreateNuclearLang.translate("command.radiation.info.entity", target.getDisplayName()))
-                .newLine()
-                .add(CreateNuclearLang.translate("command.radiation.info.radiation", radiationCapability.getRadiation()))
-                .newLine()
-                .add(CreateNuclearLang.translate("command.radiation.info.last.biome", convertResourceLocationToTranslateBiome(radiationCapability.getLastBiomeLocation())))
-                .newLine()
-                .add(CreateNuclearLang.translate("command.radiation.info.contagion.dose", radiationCapability.getContagionDose()))
-                .newLine()
-                .add(CreateNuclearLang.translate("command.radiation.info.contagion.ticks", radiationCapability.getContagionTicks()))
-                .newLine()
+                .newLine();
+
+            if (cap == null) {
+                builder.add(CreateNuclearLang.translate("command.radiation.info.no.data")).newLine();
+            } else {
+                int amp = RadiationCapability.getAmplifier(cap.getDose());
+                // %s only: Minecraft translations do not support %d (the raw key would be shown)
+                builder
+                    .add(CreateNuclearLang.translate("command.radiation.info.dose", format(cap.getDose()),
+                        amp < 0 ? "-" : "Radiation " + (amp + 1)))
+                    .newLine()
+                    .add(CreateNuclearLang.translate("command.radiation.info.decay", format(cap.getDecayDelay() / 20.0)))
+                    .newLine()
+                    .add(CreateNuclearLang.translate("command.radiation.info.radiation", format(cap.getRadiation())))
+                    .newLine()
+                    .add(CreateNuclearLang.translate("command.radiation.info.contact", format(cap.getContactRate()), cap.getContactTicks()))
+                    .newLine()
+                    .add(CreateNuclearLang.translate("command.radiation.info.entity.contagion", format(cap.getEntityRate()),
+                        format(cap.getEntityCap()), cap.getEntityTicks()))
+                    .newLine()
+                    .add(CreateNuclearLang.translate("command.radiation.info.last.biome", convertResourceLocationToTranslateBiome(cap.getLastBiomeLocation())))
+                    .newLine();
+            }
+
+            MutableComponent component = builder
                 .add(Component.literal("=".repeat(COUNT_CARACTERE)))
                 .component();
 
@@ -58,6 +78,10 @@ public class RadiationInfoCommand {
         }
 
         return Command.SINGLE_SUCCESS;
+    }
+
+    private static String format(double value) {
+        return String.format(Locale.ROOT, "%.2f", value);
     }
 
     private static Component convertResourceLocationToTranslateBiome(@Nullable ResourceLocation biomeLoc) {

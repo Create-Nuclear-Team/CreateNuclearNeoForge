@@ -18,7 +18,7 @@ import java.util.*;
  * Two levels of detail, recorded at the same time:
  * <ul>
  *   <li><b>aggregated</b>, always: subjects {@code all_players} and {@code all_mobs}, ticks spent at
- *       each Radiation level ({@code ticks_radiation_N}) and distribution of the gas dose;</li>
+ *       each Radiation level ({@code ticks_radiation_N}) and distribution of the gas rate;</li>
  *   <li><b>per entity</b>, for the first entities exposed in the session, up to {@code detail_limit_players}
  *       players and {@code detail_limit_mobs} mobs: an anonymous label ({@code player_1}, {@code mob_3}),
  *       its own ticks per level, its dose breakdown and its level changes at INFO. Separate limits, so a
@@ -65,14 +65,17 @@ public final class RadiationTelemetry {
     private RadiationTelemetry() {}
 
     /**
-     * Breakdown of the radiation received by an entity during one tick.
+     * Breakdown of the radiation received by an entity during one tick (accumulation model, task 2 part 2):
+     * every source is a <b>rate</b> that fills the accumulated dose.
+     * Full adaptation of the metrics to this model (gain, decay, time at the contagion cap): task 3.
      *
-     * @param items      radiation of the carried items
-     * @param biome      radiation of the biome
-     * @param contagion  contagion dose (irradiated neighbours, uranium fluid, campfire...)
-     * @param gas        radioactive gas dose
-     * @param resistance resistance 0..1 ({@code IRRADIATED_RESISTANCE})
-     * @param total      sum of the sources, after resistance: the value compared with the thresholds
+     * @param items      rate of the carried items ({@code item_rate_factor} applied)
+     * @param biome      rate of the biome ({@code biome_rate_factor} applied)
+     * @param contagion  contact rate (uranium fluid, campfire, fan, pipe leak) + contagion rate from irradiated
+     *                   entities (before the contagion cap)
+     * @param gas        radioactive gas rate
+     * @param resistance resistance 0..1 ({@code IRRADIATED_RESISTANCE}): only slows the gain
+     * @param total      accumulated dose after this tick: the value compared with the thresholds
      */
     public record Dose(double items, double biome, double contagion, double gas, double resistance, double total) {}
 
@@ -113,7 +116,7 @@ public final class RadiationTelemetry {
         if (amp >= 0) {
             MetricSet all = Telemetry.metrics(RadiationTelemetryModule.ID, player ? ALL_PLAYERS : ALL_MOBS);
             all.inc(ticksAtLevel(amp));
-            if (dose.gas() > 0) all.observe("gas_dose", dose.gas());
+            if (dose.gas() > 0) all.observe("gas_rate", dose.gas());
         }
 
         String label = labelFor(entity, player, amp);

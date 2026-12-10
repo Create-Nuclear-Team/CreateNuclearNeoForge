@@ -44,7 +44,8 @@ public class CNFanProcessingTypes {
     public static void register() {}
 
     public static class EnrichedType implements FanProcessingType {
-        private static final double FAN_ENRICHING_DOSE = 5.0D;
+        /** Radiation rate while in an enriching fan's air flow. */
+        private static final double FAN_ENRICHING_RATE = 6.0D;
 
         @Override
         public boolean isValidAt(Level level, BlockPos pos) {
@@ -98,7 +99,7 @@ public class CNFanProcessingTypes {
         @Override
         public void affectEntity(Entity entity, Level level) {
             if (entity instanceof LivingEntity livingEntity) {
-                RadiationCapability.applyContagion(livingEntity, FAN_ENRICHING_DOSE, 10, ContagionOrigin.FAN);
+                RadiationCapability.applyContactRate(livingEntity, FAN_ENRICHING_RATE, ContagionOrigin.FAN);
                 livingEntity.hurt(CNDamageSources.fanRadiation(level), 1);
             }
         }

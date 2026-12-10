@@ -26,7 +26,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.neoforged.neoforge.common.NeoForgeMod;
 import net.neoforged.neoforge.common.SoundActions;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
 import net.neoforged.neoforge.fluids.FluidInteractionRegistry;
 import net.neoforged.neoforge.fluids.FluidInteractionRegistry.InteractionInformation;
@@ -46,7 +46,8 @@ import java.util.function.Supplier;
 import net.nuclearteam.createnuclear.content.radiation.RadiationBucketItem;
 
 public class CNFluids {
-    private static final double URANIUM_FLUID_DOSE = 5.0D;
+    /** Radiation rate while in uranium fluid (see RadiationCapability.applyContactRate). */
+    private static final double URANIUM_FLUID_RATE = 10.0D;
 
     public static final FluidEntry<BaseFlowingFluid.Flowing> URANIUM =
             CreateNuclear.REGISTRATE.standardFluid("uranium", SolidRenderedPlaceableFluidity.create(0x38FF08, () -> 1f / 32f))
@@ -123,17 +124,20 @@ public class CNFluids {
 
     public static void register() {}
 
-    public static void handleFluidEffect(LivingEvent.LivingVisibilityEvent  event) {
-        LivingEntity entity = event.getEntity();
+    /**
+     * Effects of the mod fluids on the entities inside them, every tick.
+     * Was on {@code LivingVisibilityEvent}, which only fires when a mob checks the visibility of the entity:
+     * the uranium contagion and the nitrogen freeze applied at random intervals.
+     */
+    public static void handleFluidEffect(EntityTickEvent.Post event) {
+        if (!(event.getEntity() instanceof LivingEntity entity)) return;
         if (!entity.isAlive() || entity.isSpectator()) return;
 
         Level level = entity.level();
 
-        // 1. Uranium: applies radiation contagion
+        // 1. Uranium: radiation rate while inside (server side only, handled by applyContactRate)
         if (entity.isInFluidType(URANIUM.getType())) {
-            if (entity.tickCount % 20 == 0) {
-                RadiationCapability.applyContagion(entity, URANIUM_FLUID_DOSE, 100, ContagionOrigin.URANIUM_FLUID);
-            }
+            RadiationCapability.applyContactRate(entity, URANIUM_FLUID_RATE, ContagionOrigin.URANIUM_FLUID);
         }
 
         // 2. Liquid nitrogen: freezes the entity like powder snow

@@ -10,7 +10,8 @@ import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapab
 import java.util.List;
 
 public class RadiationEffectHandler implements OpenPipeEffectHandler {
-    private static final double PIPE_LEAK_DOSE = 40.0D;
+    /** Radiation rate while in the leak of an open pipe of uranium. Refreshed every 5 ticks. */
+    private static final double PIPE_LEAK_RATE = 20.0D;
 
     @Override
     public void apply(Level level, AABB area, FluidStack fluid) {
@@ -19,7 +20,7 @@ public class RadiationEffectHandler implements OpenPipeEffectHandler {
         List<LivingEntity> entities = level.getEntitiesOfClass(LivingEntity.class, area, LivingEntity::isAffectedByPotions);
         for (LivingEntity entity : entities) {
             if (!RadiationCapability.canBeIrradiated(entity)) continue;
-            RadiationCapability.applyContagion(entity, PIPE_LEAK_DOSE, 20, ContagionOrigin.PIPE_LEAK);
+            RadiationCapability.applyContactRate(entity, PIPE_LEAK_RATE, ContagionOrigin.PIPE_LEAK);
         }
     }
 }

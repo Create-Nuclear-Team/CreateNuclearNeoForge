@@ -21,16 +21,17 @@ import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
  * Server side of the Geiger counter: computes what the counter reads for each player and syncs it
  * through the {@code RADIATION} attachment. {@link GeigerClientHandler} plays the clicks from it.
  * <p>
- * The reading is the dose of the environment, before resistance: a detector measures the radiation
+ * The reading is the <b>rate</b> of the environment, before resistance: a detector measures the radiation
  * around the player, so it keeps clicking in an anti-radiation suit. Sources: the radiation gas and the
- * irradiated biome, plus inventory items when {@code geiger_counts_items} is on. The dose is put on
- * the gas exposure scale (0..100 %, see {@link RadiationGasExposure#toExposurePercent}).
+ * irradiated biome, plus inventory items when {@code geiger_counts_items} is on, with the same rate factors as
+ * the accumulated dose ({@code biome_rate_factor}, {@code item_rate_factor}). The rate is read as a percentage of
+ * the reference rate (0..100 %, see {@link RadiationGasExposure#exposurePercent}).
  * <p>
  * With {@code geiger_requires_item}, the reading is 0 unless a detector is held in either hand: no
  * sync traffic for players who do not use the counter, and nearby players only hear an actual device.
  * <p>
- * Kept apart from {@link RadiationCapability#tickRadiation}, which skips players that cannot be
- * irradiated (full protection, radiation disabled): the counter still has to work for them.
+ * Kept apart from {@link RadiationCapability#tickRadiation}, which skips immune players: the counter
+ * still has to work for them.
  */
 @EventBusSubscriber(modid = CreateNuclear.MOD_ID)
 public final class GeigerExposure {
@@ -70,14 +71,14 @@ public final class GeigerExposure {
         if (config.geigerRequiresItem.get() && !holdsDetector(player)) return 0;
 
         ServerLevel level = player.serverLevel();
-        double dose = RadiationGasExposure.getDose(level, player);
+        double rate = RadiationGasExposure.getRate(level, player);
 
         ResourceKey<Biome> biomeKey = level.getBiome(player.blockPosition()).unwrapKey().orElse(null);
-        if (biomeKey != null) dose += RadiationRegistry.getRadiation(biomeKey, player);
+        if (biomeKey != null) rate += RadiationRegistry.getRadiation(biomeKey, player) * config.biomeRateFactor.get();
 
         // Item radiation cached by RadiationCapability (refreshed when the inventory changes)
-        if (config.geigerCountsItems.get()) dose += cap.getRadiation();
+        if (config.geigerCountsItems.get()) rate += cap.getRadiation() * config.itemRateFactor.get();
 
-        return Math.min(100.0, RadiationGasExposure.toExposurePercent(dose));
+        return RadiationGasExposure.exposurePercent(rate);
     }
 }

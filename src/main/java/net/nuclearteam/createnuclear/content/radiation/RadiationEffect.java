@@ -2,7 +2,9 @@ package net.nuclearteam.createnuclear.content.radiation;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
+import net.nuclearteam.createnuclear.CNEffects;
 import net.nuclearteam.createnuclear.CreateNuclear;
 import net.nuclearteam.createnuclear.content.effects.VicinityEffect;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
@@ -11,7 +13,12 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.nuclearteam.createnuclear.foundation.damageTypes.CNDamageSources;
 
 public class RadiationEffect extends VicinityEffect {
-    private static final int CONTAGION_DURATION_TICKS = 300;
+    /**
+     * Contagion rate passed on per Radiation level of the carrier: Radiation I gives 1, IV gives 4.
+     * Capped by {@code contagion_coefficient} (see {@link RadiationCapability#applyEntityContagion}).
+     * Temporary form until task 2, part 3 (irradiated entity = spatial source).
+     */
+    private static final double CONTAGION_RATE_PER_LEVEL = 1.0;
 
     /**
      * Constructs the RadiationEffect with harmful category and color.
@@ -47,14 +54,15 @@ public class RadiationEffect extends VicinityEffect {
 
     @Override
     protected void onContaminate(LivingEntity carrier, LivingEntity nearby) {
-        RadiationCapability.applyContagion(nearby, 15D, CONTAGION_DURATION_TICKS, carrier);
+        MobEffectInstance effect = carrier.getEffect(CNEffects.RADIATION);
+        int level = effect != null ? effect.getAmplifier() + 1 : 1;
+        RadiationCapability.applyEntityContagion(nearby, CONTAGION_RATE_PER_LEVEL * level, carrier);
     }
 
     /**
-     * Applies the radiation effect to the entity.
-     * - Does nothing if the entity is immune via tag.
-     * - Skips damage if the entity is fully protected (anti-radiation armor, iodine effect, ...).
-     * - Otherwise, applies magic damage based on the amplifier.
+     * Radiation damage: {@code 2^amplifier × (1 − resistance)}, every 5 ticks.
+     * The anti-radiation suit protects even when already irradiated: each piece (0.25) removes a quarter of the
+     * damage. At resistance 1 the effect is not applied at all ({@code RadiationCapability.applyEffects}).
      *
      * @param livingEntity The affected living entity.
      * @param amplifier    The strength (level) of the effect.
@@ -64,9 +72,7 @@ public class RadiationEffect extends VicinityEffect {
         super.applyEffectTick(livingEntity, amplifier);
 
         double resistance = RadiationCapability.getRadiationResistance(livingEntity);
-
         float damage = (float) ((1 << amplifier) * (1.0 - resistance));
-
         if (damage > 0f) {
             livingEntity.hurt(CNDamageSources.radiation(livingEntity.level()), damage);
         }
