@@ -10,8 +10,8 @@ import net.minecraft.world.entity.LivingEntity;
  * The concentration is read from the map of {@link RadiationGasManager} (no gas block placed),
  * taking the highest value between the entity's feet and eyes.
  * <p>
- * Server side only: the manager does not exist on the client. The Geiger counter (task 7) will use
- * the value synced with the player, not this class.
+ * Server side only: the manager does not exist on the client. The Geiger counter reads the exposure
+ * computed by {@code GeigerExposure} and synced with the player, not this class.
  * <p>
  * Wired to the Irradiated effect by {@code RadiationCapability.getGasDose}: the dose is added to
  * {@code totalRaw}, then reduced by the entity's resistance (players, and mobs unless {@code gas_affects_mobs} is off).
@@ -81,5 +81,17 @@ public final class RadiationGasExposure {
      */
     public static double toDose(double exposurePercent) {
         return exposurePercent / 100.0 * MAX_DOSE;
+    }
+
+    /**
+     * Dose -> exposure, inverse of {@link #toDose}: puts any dose (biome, items) on the gas exposure scale,
+     * 100% being {@link #MAX_DOSE}. Not capped: a dose above {@link #MAX_DOSE} gives more than 100%.
+     * Used by the Geiger counter.
+     *
+     * @param dose dose before resistance
+     * @return exposure in percent, 0 or more
+     */
+    public static double toExposurePercent(double dose) {
+        return Math.max(0, dose) / MAX_DOSE * 100.0;
     }
 }

@@ -282,6 +282,49 @@ But : une radiation qui varie dans la zone, et une zone qui peut grandir ou rét
 
 - [ ] Source « zone » stockée dans le `SavedData` : centre, rayon, force, date de l'explosion. Aucun bloc posé. `PersistentIrradiatedZones` peut porter ces données.
 - [ ] `ReactorMeltdownExecutor.triggerExplosion` crée cette zone, en plus du changement de biome.
+- [ ] La dose en un point se calcule directement à partir de la distance au centre, sans propagation.
+- [ ] Évolution dans le temps (la zone grandit ou rétrécit, sa force baisse) calculée à partir de l'heure de jeu, pour qu'elle avance même quand les chunks sont déchargés. Paramètres dans la config.
+- [ ] Le biome reste pour l'ambiance (couleurs, mobs) ; la dose vient de la zone et n'est plus uniforme. Vérifier qu'elle ne s'additionne pas en double avec la valeur radiation du biome `Irradiated Land` dans `RadiationRegistry`.
+- [ ] Les zones participent aux deux modes de combinaison (`max` / `sum`) comme les autres sources.
+- [ ] Restauration du biome (`BiomeIrradiationService.restoreArea`) : elle retire le chunk de `PersistentIrradiatedZones`. La zone doit être retirée pour ce chunk en même temps, et ne réapparaître qu'avec une nouvelle explosion ou une source de radiation.
+
+### 6. Affichage : invisible par défaut, mode visible au choix
+
+- [ ] Mode invisible (par défaut) : aucun bloc de gaz posé, seulement des particules dont la densité suit la concentration.
+  - Existe déjà en version provisoire : `RadiationGasManager.DEBUG_PARTICLES` (`sendParticles` à chaque mise à jour).
+  - Envoyées par le serveur au client (StoC), par exemple avec `ServerLevel.sendParticles`.
+  - Mesurer le trafic réseau avec la télémétrie ; si c'est trop lourd, passer à une synchronisation des concentrations proches du joueur, avec des particules générées par le client.
+- [ ] Commande admin `/cn radiation visible on|off`, sous la commande `/cn` qui existe déjà pour la télémétrie. Elle n'agit que pour le joueur qui l'exécute.
+- [ ] Mode visible : le serveur envoie à ce joueur seulement des **faux blocs** (`ClientboundBlockUpdatePacket` avec `RadiationGasBlock`). Le monde n'est pas modifié et les autres joueurs ne voient rien.
+  - Renvoyer les faux blocs à chaque mise à jour (20 ticks) : un rechargement de chunk côté client les efface.
+  - Au passage en mode invisible, ou à la déconnexion, renvoyer le vrai état des blocs (l'air).
+- [ ] **Commande `/cn radiationInfo <cibles>`** (outil pour retrouver l'entité qui contamine un joueur, par exemple `@e[distance=..12]`), à ranger sous `/cn radiation info` avec `/cn radiationGas` :
+  - **Bug** : `target.getData(...)` crée l'attachement `RADIATION` sur chaque entité ciblée, y compris les tableaux, cadres, porte-armures et objets au sol, et il est ensuite sauvegardé avec elle. Après un `@e`, toutes ces entités ont des « données de radiation » à zéro (origine possible de la rumeur « la radiation est stockée dans les tableaux »). Utiliser `getExistingData` / `hasData` et afficher « aucune donnée ».
+  - **Il manque ce qui identifie un porteur** : l'effet Radiation (niveau, durée restante), la position, la dose de gaz, la résistance, et l'état de protection (`isInvulnerable`, `isAffectedByPotions`). Aujourd'hui, un mob irradié par le biome ou le gaz affiche zéro partout alors qu'il contamine ses voisins.
+  - **Filtre** : option pour n'afficher que les entités irradiées ou en contagion ; avec `@e`, la commande liste tout le monde.
+- [ ] `RadiationGasBlock` ne sert plus qu'au rendu des faux blocs. Son `randomTick` de nettoyage peut être retiré, mais à garder tant que des mondes de test contiennent encore du gaz posé par le prototype.
+
+### 7. Son du compteur Geiger
+
+Un seul son : un clic court en mono (`geiger/click`, 3 variantes de 45 ms extraites de l'ancien `geiger/high`). Les anciens sons `GEIGER_LOW`, `GEIGER_MEDIUM` et `GEIGER_HIGH` (boucles de 80 s) sont retirés.
+
+- [x] Le joueur entend un crépitement qui dépend de son exposition. L'exposition prend déjà en compte à la fois la distance à la source et sa force : pas besoin de calcul séparé.
+  - Paliers `low` / `medium` / `high` selon le pourcentage d'exposition : ils fixent la plage de fréquence (1 → 4, 4 → 12, 12 → 25 clics/s).
+  - Fréquence qui augmente en continu à l'intérieur d'un palier ; chaque clic est tiré au hasard (loi de Poisson), comme un vrai compteur.
+  - Silence quand l'exposition est nulle (ou sous `geiger_threshold_low`).
+- [x] Sources prises en compte : le gaz et les biomes irradiés (`GeigerExposure`). Les items irradiés de l'inventaire ne font **pas** crépiter le Geiger par défaut ; l'option `geiger_counts_items` permet de l'activer. Ça ne concerne que le son : les items continuent de donner l'effet Irradié comme aujourd'hui.
+  - Lecture avant résistance : le compteur mesure l'environnement, il crépite aussi en combinaison anti-radiation.
+  - Les zones irradiées après explosion (tâche 5) seront à ajouter dans `GeigerExposure` quand elles existeront.
+- [x] Jouer le son **côté client** (`GeigerClientHandler`), à partir de l'exposition synchronisée avec le joueur (champ `geigerExposure` de l'attachment `RADIATION`, synchronisé seulement quand il change de plus de 0,5 % ou passe à 0), plutôt qu'un paquet son envoyé par le serveur à chaque crépitement. L'attachment est aussi envoyé aux joueurs qui voient le porteur : chaque client joue donc les clics des joueurs proches (16 blocs) qui tiennent un détecteur, à leur position et atténués avec la distance.
+- [x] Config serveur (`CRadiation`) :
+  - `geiger_enabled` : active ou désactive le son ;
+  - `geiger_requires_item` : si activé, le son n'est joué que si le joueur tient un objet détecteur en main principale ou secondaire (sinon la lecture vaut 0, rien n'est synchronisé) ;
+  - `geiger_threshold_low` / `medium` / `high` : seuils d'exposition des paliers (0, 15, 40 %, alignés à peu près sur Radiation II et III).
+- [x] **Objet détecteur facile à configurer** : tag d'items `createnuclear:geiger_detectors`, qui contient le Compteur Geiger. Un datapack ou KubeJS peut y mettre n'importe quel item.
+  - `geiger_requires_item` est **activé par défaut**, maintenant que l'objet existe.
+- [x] Config client : `geiger_volume` (0 à 1), en plus du curseur de volume Joueurs.
+- [ ] Recette du Compteur Geiger.
+=======
 - [ ] Dose en un point = force × `proximité(d)` (courbe de la tâche 2), calculée directement à partir de la distance au centre, sans propagation. Blocage par les murs : à trancher (tâche 4).
 - [ ] Évolution dans le temps (la zone grandit ou rétrécit, sa force baisse) calculée à partir de l'heure de jeu, même chunks déchargés. Paramètres dans la config.
 - [ ] Le biome reste pour l'ambiance ; la dose vient de la zone. Ne pas l'additionner en double avec la valeur du biome `Irradiated Land` dans `RadiationRegistry`.

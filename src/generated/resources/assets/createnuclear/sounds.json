@@ -89,32 +89,22 @@
     ],
     "subtitle": "createnuclear.subtitle.explosion/shockwave"
   },
-  "geiger/high": {
+  "geiger/click": {
     "sounds": [
       {
         "type": "file",
-        "name": "createnuclear:geiger/high"
-      }
-    ],
-    "subtitle": "createnuclear.subtitle.geiger/high"
-  },
-  "geiger/low": {
-    "sounds": [
+        "name": "createnuclear:geiger/click"
+      },
       {
         "type": "file",
-        "name": "createnuclear:geiger/low"
-      }
-    ],
-    "subtitle": "createnuclear.subtitle.geiger/low"
-  },
-  "geiger/medium": {
-    "sounds": [
+        "name": "createnuclear:geiger/click_2"
+      },
       {
         "type": "file",
-        "name": "createnuclear:geiger/medium"
+        "name": "createnuclear:geiger/click_3"
       }
     ],
-    "subtitle": "createnuclear.subtitle.geiger/medium"
+    "subtitle": "createnuclear.subtitle.geiger/click"
   },
   "reactor/activation": {
     "sounds": [

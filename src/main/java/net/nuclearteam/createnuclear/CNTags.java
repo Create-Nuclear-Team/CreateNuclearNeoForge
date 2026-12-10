@@ -114,6 +114,7 @@ public class CNTags {
         ANTI_RADIATION_ARMOR,
         ANTI_RADIATION_HELMET,
         THORIUM_ORES,
+        GEIGER_DETECTORS,
         ;
 
         public final TagKey<Item> tag;

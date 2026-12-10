@@ -23,6 +23,12 @@ public class CRadiation extends ConfigBase {
     public final ConfigInt amplifierLevel3 = i(3, 0, 10, "amplifier_level_3", Comments.amplifierLevel3);
     public final ConfigEnum<GasOverlapMode> gasOverlapMode = e(GasOverlapMode.MAX, "gas_overlap_mode", Comments.gasOverlapMode);
     public final ConfigBool gasAffectsMobs = b(true, "gas_affects_mobs", Comments.gasAffectsMobs);
+    public final ConfigBool geigerEnabled = b(true, "geiger_enabled", Comments.geigerEnabled);
+    public final ConfigBool geigerRequiresItem = b(true, "geiger_requires_item", Comments.geigerRequiresItem);
+    public final ConfigBool geigerCountsItems = b(false, "geiger_counts_items", Comments.geigerCountsItems);
+    public final ConfigFloat geigerThresholdLow = f(0f, 0, 100, "geiger_threshold_low", Comments.geigerThresholdLow);
+    public final ConfigFloat geigerThresholdMedium = f(15f, 0, 100, "geiger_threshold_medium", Comments.geigerThresholdMedium);
+    public final ConfigFloat geigerThresholdHigh = f(40f, 0, 100, "geiger_threshold_high", Comments.geigerThresholdHigh);
     // Must stay last: values declared after a nested() end up inside its sub-section ([Radiation.lists])
     public final ConfiguredLists configuredLists = nested(0, ConfiguredLists::new, Comments.list);
 
@@ -57,6 +63,19 @@ public class CRadiation extends ConfigBase {
         static String gasAffectsMobs = "When enabled, radiation gas also irradiates mobs, not only players.\n"
                 + "To exclude specific mobs, add them to the entity type tag createnuclear:irradiated_immune "
                 + "or to lists.entity_blacklist.";
+        static String geigerEnabled = "Enable the Geiger counter clicks heard by players exposed to radiation.";
+        static String geigerRequiresItem = "When enabled, a player only hears the clicks while holding an item of the "
+                + "createnuclear:geiger_detectors item tag in the main hand or offhand (the Geiger Counter by default).\n"
+                + "Nearby players (16 blocks) also hear the clicks of a held detector. "
+                + "When disabled, every player hears their own exposure, without a detector.";
+        static String geigerCountsItems = "When enabled, radioactive items in the inventory also make the Geiger counter click.\n"
+                + "Only affects the sound: items still apply the Irradiated effect either way.";
+        static String geigerThresholdLow = "Exposure (0-100%) above which the Geiger counter starts clicking slowly.\n"
+                + "100% is the dose of a full radiation gas exposure; biome (and item) doses are converted on the same scale.";
+        static String geigerThresholdMedium = "Exposure (0-100%) from which the Geiger counter clicks at a medium rate. "
+                + "Should be greater than geiger_threshold_low.";
+        static String geigerThresholdHigh = "Exposure (0-100%) from which the Geiger counter clicks at a high rate. "
+                + "Should be greater than geiger_threshold_medium.";
     }
 
     public static class ConfiguredLists extends ConfigBase {

@@ -53,6 +53,7 @@ public class RadiationCapability {
        ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC), c -> Optional.ofNullable(c.getLastBiomeLocation()),
        ByteBufCodecs.DOUBLE, RadiationCapability::getContagionDose,
        ByteBufCodecs.VAR_INT, RadiationCapability::getContagionTicks,
+       ByteBufCodecs.FLOAT, RadiationCapability::getGeigerExposure,
        RadiationCapability::create
    );
 
@@ -61,6 +62,11 @@ public class RadiationCapability {
     private ResourceLocation lastBiomeLocation;
     private double contagionDose;
     private int contagionTicks;
+    /**
+     * Exposure read by the Geiger counter, 0..100 %. Computed by {@code GeigerExposure} on the server and
+     * synced to the client, which plays the clicks. Not saved: recomputed every tick.
+     */
+    private float geigerExposure;
 
     public double getRadiation() { return this.radiation; }
     public void setRadiation(double value) { this.radiation = value; }
@@ -77,13 +83,21 @@ public class RadiationCapability {
     public int getContagionTicks() { return this.contagionTicks; }
     public void setContagionTicks(int ticks) { this.contagionTicks = ticks; }
 
+    public float getGeigerExposure() { return this.geigerExposure; }
+    public void setGeigerExposure(float exposure) { this.geigerExposure = exposure; }
+
     private static RadiationCapability create(double radiation, long hash, Optional<ResourceLocation> lastBiome, double contagionDose, int contagionTicks) {
+        return create(radiation, hash, lastBiome, contagionDose, contagionTicks, 0F);
+    }
+
+    private static RadiationCapability create(double radiation, long hash, Optional<ResourceLocation> lastBiome, double contagionDose, int contagionTicks, float geigerExposure) {
         RadiationCapability cap = new RadiationCapability();
         cap.setRadiation(radiation);
         cap.setInventoryHash(hash);
         cap.setLastBiomeLocation(lastBiome.orElse(null));
         cap.setContagionDose(contagionDose);
         cap.setContagionTicks(contagionTicks);
+        cap.setGeigerExposure(geigerExposure);
 
         return cap;
     }
@@ -326,6 +340,7 @@ public class RadiationCapability {
                 " lastBiome: " + getLastBiomeLocation() +
                 " contagionDose: " + getContagionDose() +
                 " contagionTicks: " + getContagionTicks() +
+                " geigerExposure: " + getGeigerExposure() +
         "]";
     }
 }

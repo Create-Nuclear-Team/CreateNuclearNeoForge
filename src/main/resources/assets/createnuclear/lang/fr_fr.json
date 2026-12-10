@@ -277,5 +277,7 @@
   "tag.item.minecraft.all.campfires": "Tous les feux de camps",
   "tag.item.minecraft.campfires": "Feu de camps",
   "tag.item.trinkets.head.face": "Face avant",
-  "item.createnuclear.raw_thorium": "Thorium brut"
+  "item.createnuclear.raw_thorium": "Thorium brut",
+  "item.createnuclear.geiger_counter": "Compteur Geiger",
+  "createnuclear.subtitle.geiger/click": "Crépitements du compteur Geiger"
 }

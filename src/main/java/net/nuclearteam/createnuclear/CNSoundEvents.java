@@ -105,19 +105,13 @@ public class CNSoundEvents {
             .category(SoundSource.AMBIENT)
             .build(),
 
-        GEIGER_HIGH = create("geiger/high")
-            .subtitle("Geiger High")
-            .category(SoundSource.AMBIENT)
-            .build(),
-
-        GEIGER_LOW = create("geiger/low")
-            .subtitle("Geiger Low")
-            .category(SoundSource.AMBIENT)
-            .build(),
-
-        GEIGER_MEDIUM = create("geiger/medium")
-            .subtitle("Geiger Medium")
-            .category(SoundSource.AMBIENT)
+        // One short mono click (3 variants), played on the client by GeigerClientHandler at a rate
+        // that follows the exposure. Mono so that it can be positioned; played relative to the listener.
+        GEIGER_CLICK = create("geiger/click")
+            .addVariant(CreateNuclear.asResource("geiger/click_2"))
+            .addVariant(CreateNuclear.asResource("geiger/click_3"))
+            .subtitle("Geiger counter clicks")
+            .category(SoundSource.PLAYERS)
             .build(),
 
         BIOME_WASTELAND = create("biomes/wasteland")

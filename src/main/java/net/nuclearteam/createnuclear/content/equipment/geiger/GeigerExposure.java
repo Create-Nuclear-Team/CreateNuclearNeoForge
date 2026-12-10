@@ -1,0 +1,83 @@
+package net.nuclearteam.createnuclear.content.equipment.geiger;
+
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.biome.Biome;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.nuclearteam.createnuclear.CNAttachmentTypes;
+import net.nuclearteam.createnuclear.CNTags.CNItemTags;
+import net.nuclearteam.createnuclear.CreateNuclear;
+import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
+import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
+import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
+import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
+import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
+
+/**
+ * Server side of the Geiger counter: computes what the counter reads for each player and syncs it
+ * through the {@code RADIATION} attachment. {@link GeigerClientHandler} plays the clicks from it.
+ * <p>
+ * The reading is the dose of the environment, before resistance: a detector measures the radiation
+ * around the player, so it keeps clicking in an anti-radiation suit. Sources: the radiation gas and the
+ * irradiated biome, plus inventory items when {@code geiger_counts_items} is on. The dose is put on
+ * the gas exposure scale (0..100 %, see {@link RadiationGasExposure#toExposurePercent}).
+ * <p>
+ * With {@code geiger_requires_item}, the reading is 0 unless a detector is held in either hand: no
+ * sync traffic for players who do not use the counter, and nearby players only hear an actual device.
+ * <p>
+ * Kept apart from {@link RadiationCapability#tickRadiation}, which skips players that cannot be
+ * irradiated (full protection, radiation disabled): the counter still has to work for them.
+ */
+@EventBusSubscriber(modid = CreateNuclear.MOD_ID)
+public final class GeigerExposure {
+    /** Smallest change of the reading (in %) worth a sync packet. Starting and stopping are always synced. */
+    private static final float SYNC_THRESHOLD = 0.5F;
+
+    private GeigerExposure() {}
+
+    @SubscribeEvent
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+
+        RadiationCapability cap = player.getData(CNAttachmentTypes.RADIATION);
+        float reading = (float) compute(player, cap);
+        float synced = cap.getGeigerExposure();
+
+        if (reading == synced) return;
+        boolean startsOrStops = (reading > 0) != (synced > 0);
+        if (!startsOrStops && Math.abs(reading - synced) < SYNC_THRESHOLD) return;
+
+        cap.setGeigerExposure(reading);
+        player.syncData(CNAttachmentTypes.RADIATION);
+    }
+
+    /** True if the player holds an item of the {@code createnuclear:geiger_detectors} tag in either hand. */
+    public static boolean holdsDetector(Player player) {
+        return player.getMainHandItem().is(CNItemTags.GEIGER_DETECTORS.tag)
+            || player.getOffhandItem().is(CNItemTags.GEIGER_DETECTORS.tag);
+    }
+
+    /**
+     * @return what the Geiger counter reads for this player, 0..100 %
+     */
+    private static double compute(ServerPlayer player, RadiationCapability cap) {
+        CRadiation config = CNConfigs.server().radiation;
+        if (!config.geigerEnabled.get() || !config.enabledItemRadiation.get() || player.isSpectator()) return 0;
+        if (config.geigerRequiresItem.get() && !holdsDetector(player)) return 0;
+
+        ServerLevel level = player.serverLevel();
+        double dose = RadiationGasExposure.getDose(level, player);
+
+        ResourceKey<Biome> biomeKey = level.getBiome(player.blockPosition()).unwrapKey().orElse(null);
+        if (biomeKey != null) dose += RadiationRegistry.getRadiation(biomeKey, player);
+
+        // Item radiation cached by RadiationCapability (refreshed when the inventory changes)
+        if (config.geigerCountsItems.get()) dose += cap.getRadiation();
+
+        return Math.min(100.0, RadiationGasExposure.toExposurePercent(dose));
+    }
+}
