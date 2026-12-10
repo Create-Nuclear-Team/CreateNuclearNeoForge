@@ -74,5 +74,11 @@
 
   "tag.item.trinkets.head.face": "Head Face",
 
-  "attribute.name.createnuclear.generic.irradiated_resistance": "Radiation Resistance"
+  "attribute.name.createnuclear.generic.irradiated_resistance": "Radiation Resistance",
+
+  "upgrade.createnuclear.radiation_upgrade": "Radiation Upgrade",
+  "item.createnuclear.smithing_template.radiation_upgrade.applies_to": "Armor",
+  "item.createnuclear.smithing_template.radiation_upgrade.ingredients": "Lead Ingot",
+  "item.createnuclear.smithing_template.radiation_upgrade.base_slot_description": "Add any armor piece",
+  "item.createnuclear.smithing_template.radiation_upgrade.additions_slot_description": "Add Lead Ingot"
 }

@@ -3,7 +3,10 @@ package net.nuclearteam.createnuclear;
 import com.tterrag.registrate.util.entry.EntityEntry;
 import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.entries.LootItem;
+import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.CNModelLayers;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cat.IrradiatedCat;
@@ -16,6 +19,10 @@ import net.nuclearteam.createnuclear.content.contraptions.irradiated.chicken.Irr
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cow.IrradiatedCow;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cow.IrradiatedCowModel;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.cow.IrradiatedCowRenderer;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.dragon.IrradiatedDragon;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.dragon.IrradiatedDragonRenderer;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.endcrystal.IrradiatedEndCrystal;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.endcrystal.IrradiatedEndCrystalRenderer;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.wolf.IrradiatedWolf;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.wolf.IrradiatedWolfModel;
 import net.nuclearteam.createnuclear.content.contraptions.irradiated.wolf.IrradiatedWolfRenderer;
@@ -79,6 +86,24 @@ public class CNEntityType {
         .properties(p -> p.sized(0.25f, 0.25f).noSummon().fireImmune().clientTrackingRange(8).updateInterval(Integer.MAX_VALUE))
         .lang("Stuck Rod")
         .renderer(() -> StuckRodRenderer::new)
+    public static final EntityEntry<IrradiatedEndCrystal> IRRADIATED_END_CRYSTAL = CreateNuclear.REGISTRATE
+        .<IrradiatedEndCrystal>entity("irradiated_end_crystal", IrradiatedEndCrystal::new, MobCategory.MISC)
+        .properties(p -> p.sized(2.0f, 2.0f).fireImmune().clientTrackingRange(16).updateInterval(Integer.MAX_VALUE))
+        .lang("Irradiated End Crystal")
+        .renderer(() -> IrradiatedEndCrystalRenderer::new)
+        .register();
+
+    public static final EntityEntry<IrradiatedDragon> IRRADIATED_DRAGON = CreateNuclear.REGISTRATE
+        .<IrradiatedDragon>entity("irradiated_dragon", IrradiatedDragon::new, MobCategory.MONSTER)
+        // Always drops the radiation upgrade template.
+        .loot((tb, e) -> tb.add(e, LootTable.lootTable().withPool(LootPool.lootPool()
+            .setRolls(ConstantValue.exactly(1))
+            .add(LootItem.lootTableItem(CNItems.RADIATION_UPGRADE_SMITHING_TEMPLATE.get())))))
+        .tag(CNEntityTags.IRRADIATED_IMMUNE.tag)
+        .properties(p -> p.sized(6.0f, 5.0f).fireImmune().clientTrackingRange(10))
+        .lang("Irradiated Dragon")
+        .renderer(() -> IrradiatedDragonRenderer::new)
+        .attributes(IrradiatedDragon::createAttributes)
         .register();
 
    public static void registerModelLayer(EntityRenderersEvent.RegisterLayerDefinitions event) {

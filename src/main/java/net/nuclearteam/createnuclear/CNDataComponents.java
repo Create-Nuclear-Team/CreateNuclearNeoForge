@@ -4,6 +4,8 @@ import com.mojang.serialization.Codec;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.util.Unit;
 import net.minecraft.util.StringRepresentable;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
@@ -54,6 +56,15 @@ public class CNDataComponents {
     public static final DataComponentType<Integer> CHARGE_BIOME_IRRADIATION_EXTRACTOR = register(
         BiomeIrradiationExtractorItem.TAG,
         builder -> builder.persistent(Codec.INT)
+    );
+
+    /**
+     * Marks an armor piece upgraded with the radiation upgrade smithing template.
+     * See {@code RadiationUpgrade} for the resistance it grants.
+     */
+    public static final DataComponentType<Unit> RADIATION_UPGRADED = register(
+        "radiation_upgraded",
+        builder -> builder.persistent(Unit.CODEC).networkSynchronized(StreamCodec.unit(Unit.INSTANCE))
     );
 
     private static <T> DataComponentType<T> register(String name, UnaryOperator<DataComponentType.Builder<T>> builder) {

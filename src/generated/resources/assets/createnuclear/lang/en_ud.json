@@ -328,6 +328,8 @@
   "entity.createnuclear.irradiated_cat": "ʇɐƆ pǝʇɐıpɐɹɹI",
   "entity.createnuclear.irradiated_chicken": "uǝʞɔıɥƆ pǝʇɐıpɐɹɹI",
   "entity.createnuclear.irradiated_cow": "ʍoƆ pǝʇɐıpɐɹɹI",
+  "entity.createnuclear.irradiated_dragon": "uobɐɹᗡ pǝʇɐıpɐɹɹI",
+  "entity.createnuclear.irradiated_end_crystal": "ןɐʇsʎɹƆ puƎ pǝʇɐıpɐɹɹI",
   "entity.createnuclear.irradiated_wolf": "ɟןoM pǝʇɐıpɐɹɹI",
   "entity.createnuclear.nuclear_explosion": "uoısoןdxƎ ɹɐǝןɔnN",
   "entity.createnuclear.stuck_rod": "poᴚ ʞɔnʇS",
@@ -357,6 +359,7 @@
   "item.createnuclear.graphite_rod.tooltip.summary": "˙ʇı ǝʇɐɹǝdo oʇ ‾ʇnduı ɹoʇɔɐǝɹ‾ ǝɥʇ uı pǝsn ǝq oʇ ‾ʞɔıʇS‾",
   "item.createnuclear.gray_cloth": "ɥʇoןƆ ʎɐɹ⅁",
   "item.createnuclear.green_cloth": "ɥʇoןƆ uǝǝɹ⅁",
+  "item.createnuclear.irradiated_end_crystal": "ןɐʇsʎɹƆ puƎ pǝʇɐıpɐɹɹI",
   "item.createnuclear.lead_ingot": "ʇobuI pɐǝꞀ",
   "item.createnuclear.lead_nugget": "ʇǝbbnN pɐǝꞀ",
   "item.createnuclear.light_blue_cloth": "ɥʇoןƆ ǝnןᗺ ʇɥbıꞀ",
@@ -369,6 +372,7 @@
   "item.createnuclear.orange_cloth": "ɥʇoןƆ ǝbuɐɹO",
   "item.createnuclear.pink_cloth": "ɥʇoןƆ ʞuıԀ",
   "item.createnuclear.purple_cloth": "ɥʇoןƆ ǝןdɹnԀ",
+  "item.createnuclear.radiation_upgrade_smithing_template": "ǝʇɐןdɯǝ⟘ buıɥʇıɯS uoıʇɐıpɐᴚ",
   "item.createnuclear.raw_lead": "pɐǝꞀ ʍɐᴚ",
   "item.createnuclear.raw_thorium": "ɯnıɹoɥ⟘ ʍɐᴚ",
   "item.createnuclear.raw_uranium": "ɯnıuɐɹ∩ ʍɐᴚ",
@@ -384,6 +388,10 @@
   "item.createnuclear.reactor_blueprint_item.tooltip.summary": "˙uɹǝʇʇɐd uʍo ɹnoʎ ǝɹnbıɟuoɔ oʇ noʎ sʍoןןɐ ʇI",
   "item.createnuclear.red_cloth": "ɥʇoןƆ pǝᴚ",
   "item.createnuclear.reinforced_glass_bottle": "ǝןʇʇoᗺ ssɐן⅁ pǝɔɹoɟuıǝᴚ",
+  "item.createnuclear.smithing_template.radiation_upgrade.additions_slot_description": "ʇobuI pɐǝꞀ ppⱯ",
+  "item.createnuclear.smithing_template.radiation_upgrade.applies_to": "ɹoɯɹⱯ",
+  "item.createnuclear.smithing_template.radiation_upgrade.base_slot_description": "ǝɔǝıd ɹoɯɹɐ ʎuɐ ppⱯ",
+  "item.createnuclear.smithing_template.radiation_upgrade.ingredients": "ʇobuI pɐǝꞀ",
   "item.createnuclear.steel_ingot": "ʇobuI ןǝǝʇS",
   "item.createnuclear.steel_nugget": "ʇǝbbnN ןǝǝʇS",
   "item.createnuclear.thorium_bucket": "ʇǝʞɔnᗺ ɯnıɹoɥ⟘",
@@ -439,5 +447,6 @@
   "tag.item.createnuclear.fuel": "ןǝnℲ",
   "tag.item.minecraft.all.campfires": "sǝɹıɟdɯɐƆ ןןⱯ",
   "tag.item.minecraft.campfires": "sǝɹıɟdɯɐƆ",
-  "tag.item.trinkets.head.face": "ǝɔɐℲ pɐǝH"
+  "tag.item.trinkets.head.face": "ǝɔɐℲ pɐǝH",
+  "upgrade.createnuclear.radiation_upgrade": "ǝpɐɹbd∩ uoıʇɐıpɐᴚ"
 }

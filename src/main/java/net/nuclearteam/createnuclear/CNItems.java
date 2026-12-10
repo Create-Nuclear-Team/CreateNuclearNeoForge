@@ -18,17 +18,22 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.SmithingTemplateItem;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.common.Tags;
 import net.nuclearteam.createnuclear.api.ItemRodTypesValue;
 import net.nuclearteam.createnuclear.api.multiblock.rods.RodType;
 import net.nuclearteam.createnuclear.content.biome.BiomeIrradiationExtractorItem;
+import net.nuclearteam.createnuclear.content.contraptions.irradiated.endcrystal.IrradiatedEndCrystalItem;
 import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorItem.Helmet;
 import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorItem.Chestplate;
 import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorItem.Leggings;
 import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorItem.Boot;
 import net.nuclearteam.createnuclear.content.equipment.armor.CNArmorMaterials;
+import net.nuclearteam.createnuclear.content.equipment.armor.upgrade.RadiationUpgrade;
+import net.nuclearteam.createnuclear.content.equipment.armor.upgrade.RadiationUpgradeRecipe;
 import net.nuclearteam.createnuclear.foundation.data.recipe.CNMaterialTags;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import net.nuclearteam.createnuclear.content.equipment.cloth.ClothItem;
@@ -319,6 +324,35 @@ public class CNItems {
     public static final ItemEntry<DeferredSpawnEggItem> SPAWN_WOLF = CNBuilderTransformers.spawnEgg("wolf_irradiated_spawn_egg", CNEntityType.IRRADIATED_WOLF, 0x42452B, 0x4C422B, "Irradiated Wolf Spawn Egg");
     public static final ItemEntry<DeferredSpawnEggItem> SPAWN_CAT = CNBuilderTransformers.spawnEgg("cat_irradiated_spawn_egg", CNEntityType.IRRADIATED_CAT, 0x382C19, 0x742728, "Irradiated Cat Spawn Egg");
     public static final ItemEntry<DeferredSpawnEggItem> SPAWN_CHICKEN = CNBuilderTransformers.spawnEgg("chicken_irradiated_spawn_egg", CNEntityType.IRRADIATED_CHICKEN, 0x6B9455, 0x95393C, "Irradiated Chicken Spawn Egg");
+
+    public static final ItemEntry<IrradiatedEndCrystalItem> IRRADIATED_END_CRYSTAL = CreateNuclear.REGISTRATE
+        .item("irradiated_end_crystal", IrradiatedEndCrystalItem::new)
+        .properties(p -> p.rarity(Rarity.RARE))
+        .lang("Irradiated End Crystal")
+        // Hand-written model: assets/createnuclear/models/item/irradiated_end_crystal.json
+        .model((c, p) -> {})
+        .register();
+
+    /** Dropped by the irradiated dragon: makes any armor piece resist radiation (see {@link RadiationUpgrade}). */
+    public static final ItemEntry<SmithingTemplateItem> RADIATION_UPGRADE_SMITHING_TEMPLATE = CreateNuclear.REGISTRATE
+        .item(RadiationUpgrade.TEMPLATE_ID, p -> RadiationUpgrade.createTemplate())
+        .lang("Radiation Smithing Template")
+        .recipe((c, p) -> {
+            // Template + any armor piece + lead ingot -> the same piece, radiation upgraded.
+            p.accept(CreateNuclear.asResource("radiation_upgrade"),
+                new RadiationUpgradeRecipe(Ingredient.of(c.get()), Ingredient.of(CNMaterialTags.LEAD.ingots())), null);
+            // Duplication, like the netherite upgrade: 7 lead ingots + enriched yellowcake + template -> 2 templates.
+            ShapedRecipeBuilder.shaped(RecipeCategory.MISC, c.get(), 2)
+                .define('L', CNMaterialTags.LEAD.ingots())
+                .define('T', c.get())
+                .define('E', CNItems.ENRICHED_YELLOWCAKE.get())
+                .pattern("LTL")
+                .pattern("LEL")
+                .pattern("LLL")
+                .unlockedBy("has_" + c.getName(), RegistrateRecipeProvider.has(c.get()))
+                .save(p, CreateNuclear.asResource(c.getName() + "_duplication"));
+        })
+        .register();
 
     public static final ItemEntry<ReactorBluePrintItem> REACTOR_BLUEPRINT = CreateNuclear.REGISTRATE
         .item("reactor_blueprint_item", ReactorBluePrintItem::new)
