@@ -38,7 +38,6 @@ import net.nuclearteam.createnuclear.content.radiation.RadiationItem;
 import net.nuclearteam.createnuclear.foundation.data.CNBuilderTransformers;
 import net.nuclearteam.createnuclear.foundation.item.DyedItemsList;
 import net.nuclearteam.createnuclear.foundation.utility.TextUtils;
-import net.nuclearteam.createnuclear.content.equipment.geiger.GeigerCounterItem;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -371,9 +370,12 @@ public class CNItems {
         .model(biomeRestoreModel())
         .register();
 
-    public static final ItemEntry<GeigerCounterItem> GEIGER_COUNTER = CreateNuclear.REGISTRATE
-            .item("geiger_counter", GeigerCounterItem::new)
+    // Plain item: the clicks are played on the client by GeigerClientHandler, for any item of the
+    // createnuclear:geiger_detectors tag (see geiger_requires_item in the server config).
+    public static final ItemEntry<Item> GEIGER_COUNTER = CreateNuclear.REGISTRATE
+            .item("geiger_counter", Item::new)
             .lang("Geiger Counter")
+            .tag(CNItemTags.GEIGER_DETECTORS.tag)
             .properties(p -> p.stacksTo(1))
             .model((c, p) -> p.generated(c, CreateNuclear.asResource("item/equipement/geiger_counter")))
             .register();

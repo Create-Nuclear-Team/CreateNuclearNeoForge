@@ -200,21 +200,24 @@ Piste écartée : un bloc air custom posé dans le biome. Une explosion couvre d
 
 ### 7. Son du compteur Geiger
 
-Les sons existent déjà dans `CNSoundEvents` (`GEIGER_LOW`, `GEIGER_MEDIUM`, `GEIGER_HIGH`), mais ils ne sont joués nulle part.
+Un seul son : un clic court en mono (`geiger/click`, 3 variantes de 45 ms extraites de l'ancien `geiger/high`). Les anciens sons `GEIGER_LOW`, `GEIGER_MEDIUM` et `GEIGER_HIGH` (boucles de 80 s) sont retirés.
 
-- [ ] Le joueur entend un crépitement qui dépend de son exposition. L'exposition prend déjà en compte à la fois la distance à la source et sa force : pas besoin de calcul séparé.
-  - Palier de son (`low` / `medium` / `high`) selon le pourcentage d'exposition.
-  - Fréquence des crépitements qui augmente avec l'exposition, à l'intérieur d'un palier.
-  - Silence quand l'exposition est nulle.
-- [ ] Sources prises en compte : le gaz et les biomes ou zones irradiés. Les items irradiés de l'inventaire ne font **pas** crépiter le Geiger par défaut ; l'option `geiger_counts_items` permet de l'activer. Ça ne concerne que le son : les items continuent de donner l'effet Irradié comme aujourd'hui.
-- [ ] Jouer le son **côté client**, à partir de l'exposition synchronisée avec le joueur (l'attachment `RADIATION` est déjà synchronisé par `player.syncData`), plutôt qu'un paquet son envoyé par le serveur à chaque crépitement.
-- [ ] Config serveur (`CRadiation`) :
+- [x] Le joueur entend un crépitement qui dépend de son exposition. L'exposition prend déjà en compte à la fois la distance à la source et sa force : pas besoin de calcul séparé.
+  - Paliers `low` / `medium` / `high` selon le pourcentage d'exposition : ils fixent la plage de fréquence (1 → 4, 4 → 12, 12 → 25 clics/s).
+  - Fréquence qui augmente en continu à l'intérieur d'un palier ; chaque clic est tiré au hasard (loi de Poisson), comme un vrai compteur.
+  - Silence quand l'exposition est nulle (ou sous `geiger_threshold_low`).
+- [x] Sources prises en compte : le gaz et les biomes irradiés (`GeigerExposure`). Les items irradiés de l'inventaire ne font **pas** crépiter le Geiger par défaut ; l'option `geiger_counts_items` permet de l'activer. Ça ne concerne que le son : les items continuent de donner l'effet Irradié comme aujourd'hui.
+  - Lecture avant résistance : le compteur mesure l'environnement, il crépite aussi en combinaison anti-radiation.
+  - Les zones irradiées après explosion (tâche 5) seront à ajouter dans `GeigerExposure` quand elles existeront.
+- [x] Jouer le son **côté client** (`GeigerClientHandler`), à partir de l'exposition synchronisée avec le joueur (champ `geigerExposure` de l'attachment `RADIATION`, synchronisé seulement quand il change de plus de 0,5 % ou passe à 0), plutôt qu'un paquet son envoyé par le serveur à chaque crépitement. L'attachment est aussi envoyé aux joueurs qui voient le porteur : chaque client joue donc les clics des joueurs proches (16 blocs) qui tiennent un détecteur, à leur position et atténués avec la distance.
+- [x] Config serveur (`CRadiation`) :
   - `geiger_enabled` : active ou désactive le son ;
-  - `geiger_requires_item` : si activé, le son n'est joué que si le joueur a un objet détecteur dans son inventaire ;
-  - seuils d'exposition des paliers `low`, `medium`, `high`.
-- [ ] **Objet détecteur facile à configurer** : un tag d'items, par exemple `createnuclear:geiger_detectors`. Il suffit d'ajouter l'objet spécial au tag quand il existera ; un datapack ou KubeJS peut aussi y mettre n'importe quel item.
-  - `geiger_requires_item` est **désactivé par défaut** pour l'instant : tant que l'objet spécial n'existe pas, le tag est vide et personne n'entendrait le son. À activer quand l'objet sera ajouté au tag.
-- [ ] Config client : volume du Geiger, séparé des autres sons.
+  - `geiger_requires_item` : si activé, le son n'est joué que si le joueur tient un objet détecteur en main principale ou secondaire (sinon la lecture vaut 0, rien n'est synchronisé) ;
+  - `geiger_threshold_low` / `medium` / `high` : seuils d'exposition des paliers (0, 15, 40 %, alignés à peu près sur Radiation II et III).
+- [x] **Objet détecteur facile à configurer** : tag d'items `createnuclear:geiger_detectors`, qui contient le Compteur Geiger. Un datapack ou KubeJS peut y mettre n'importe quel item.
+  - `geiger_requires_item` est **activé par défaut**, maintenant que l'objet existe.
+- [x] Config client : `geiger_volume` (0 à 1), en plus du curseur de volume Joueurs.
+- [ ] Recette du Compteur Geiger.
 
 ### 8. API publique pour les autres mods et addons
 

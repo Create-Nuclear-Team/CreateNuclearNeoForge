@@ -290,9 +290,7 @@
   "createnuclear.subtitle.explosion/ringing": "Nuclear Explosion Ringing",
   "createnuclear.subtitle.explosion/rumble": "Nuclear Explosion Rumble",
   "createnuclear.subtitle.explosion/shockwave": "Nuclear Explosion Shockwave",
-  "createnuclear.subtitle.geiger/high": "Geiger High",
-  "createnuclear.subtitle.geiger/low": "Geiger Low",
-  "createnuclear.subtitle.geiger/medium": "Geiger Medium",
+  "createnuclear.subtitle.geiger/click": "Geiger counter clicks",
   "createnuclear.subtitle.reactor/activation": "Reactor Activation",
   "createnuclear.subtitle.reactor/assembly_disassembly/motor_assemble": "Motor Assemble",
   "createnuclear.subtitle.reactor/assembly_disassembly/motor_disassemble": "Motor Disassemble",
@@ -351,6 +349,7 @@
   "item.createnuclear.default_anti_radiation_helmet": "Anti Radiation Helmet",
   "item.createnuclear.default_anti_radiation_leggings": "Anti Radiation Leggings",
   "item.createnuclear.enriched_yellowcake": "Enriched Yellowcake",
+  "item.createnuclear.geiger_counter": "Geiger Counter",
   "item.createnuclear.graphene": "Graphene",
   "item.createnuclear.graphite_rod": "Graphite Rod",
   "item.createnuclear.graphite_rod.tooltip.summary": "_Stick_ to be used in the _reactor input_ to operate it.",
@@ -438,6 +437,5 @@
   "tag.item.createnuclear.fuel": "Fuel",
   "tag.item.minecraft.all.campfires": "All Campfires",
   "tag.item.minecraft.campfires": "Campfires",
-  "tag.item.trinkets.head.face": "Head Face",
-  "item.createnuclear.geiger_counter": "Geiger Counter"
+  "tag.item.trinkets.head.face": "Head Face"
 }
