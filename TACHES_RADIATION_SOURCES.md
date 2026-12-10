@@ -19,7 +19,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | 4. Blocage par les blocs | Modèle décidé (soustractif, zone recalculée, valeur de base), pas commencé. **Confiée à un autre dev** | Trancher le « meilleur chemin » ; data map et valeurs de départ ; nécessaire aux murs des entités sources |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | Pas commencé | Après la tâche 2 |
 | 6. Affichage et commandes | Particules de debug provisoires seulement | — |
-| 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches | Adapter la lecture au débit (tâche 2), recette |
+| 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches | Lecture adaptée au débit (tâche 2) ; revoir les seuils en jeu, recette |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
 
 Ordre retenu :
@@ -63,7 +63,7 @@ Prototype de départ : commit `94c21e5`. État après les commits jusqu'à `8789
 | Recette | Aucune recette prévue pour Radiation Source. |
 | Textures | Gaz (et peut-être source) : faites par d'autres membres de l'équipe, pas dans cette tâche. On garde les textures provisoires en attendant. |
 | Plusieurs sources sur une même zone | Deux modes, au choix dans la config : **la plus forte l'emporte** (pas d'addition) ou **cumul** (les contributions de chaque source s'additionnent en chaque point). |
-| Mobs | **Affectés par le gaz par défaut**, comme les joueurs. L'option `gas_affects_mobs` réserve le gaz aux joueurs ; le tag `createnuclear:irradiated_immune` et `entity_blacklist` excluent des mobs au cas par cas. |
+| Mobs | **Affectés par le gaz par défaut**, comme les joueurs. L'option `gas_affects_mobs` réserve le gaz aux joueurs ; `entity_blacklist` exclut des mobs au cas par cas. Le tag `createnuclear:irradiated_immune` (mutants du mod) ne les exclut plus : ils accumulent de la dose sans dégâts ni effet, et émettent selon leur dose (décidé le 10/12/2026, voir « Mobs irradiés du mod »). |
 | Particules (mode invisible) | Envoyées par le serveur au client (StoC), choix à confirmer avec la télémétrie. |
 | Geiger | Réagit au gaz et aux biomes ou zones irradiés. Les items irradiés de l'inventaire ne le font pas crépiter par défaut (option de config pour l'activer). Ça ne change rien à l'effet Irradié des items. |
 | Zones après explosion | Zone calculée (centre, rayon, force, date) sauvegardée, sans bloc posé. Le biome reste pour l'ambiance. |
@@ -164,14 +164,14 @@ Fait (tâche 2, partie 2). Avant : `tickRadiation` recalculait `totalRaw` à cha
 - [x] **Dose accumulée** dans l'attachment `RADIATION` (`dose`, `decayDelay`), sauvegardée et synchronisée. Le stream codec ne contient plus que ce qui sert au client (dose, délai, radiation des items, lecture du Geiger).
 - [x] **Gain** par tick : `débit total × gain_speed / 20 × (1 − résistance)`, dose plafonnée à `max_dose` (paquets compris ; ramenée au plafond si la config baisse). Débit total = items (`× item_rate_factor`) + biome (`× biome_rate_factor`) + gaz + contacts. Les zones viendront avec la tâche 5, les entités sources avec la partie 3.
 - [x] **Paquets de dose** : `RadiationCapability.addDosePacket(entité, quantité)`, multiplié par `(1 − résistance)`, relance le délai de rémanence.
-  - Tout effet Radiation posé de l'extérieur (potions, yellowcake, `/effect`, autres mods) est intercepté (`MobEffectEvent.Applicable`) et converti en paquet : `seuil du niveau de l'effet + secondes × effect_dose_per_second` (seuil : 0 pour Radiation I, puis `radiation_level_1..3`). L'effet donne exactement son niveau, sa durée ajoute une marge. L'effet lui-même n'est pas posé. Un effet infini compte pour 60 s.
+  - Tout effet Radiation posé de l'extérieur (potions, yellowcake, `/effect`, autres mods) est intercepté (`MobEffectEvent.Applicable`) et converti en paquet : la dose monte au moins au `seuil du niveau de l'effet` (0 pour Radiation I, puis `radiation_level_1..3`), puis reçoit `secondes × effect_dose_per_second`. Le seuil ne s'additionne jamais à la dose existante : plusieurs potions, ou un nuage persistant qui réapplique l'effet chaque seconde, n'ajoutent que leur marge. Potion jetable : règle vanilla, la durée (donc la marge) diminue avec la distance à l'impact (100 % en touche directe, 0 à 4 blocs). L'effet donne exactement son niveau, sa durée ajoute une marge. L'effet lui-même n'est pas posé. Un effet infini compte pour 60 s.
   - Première version `(amplificateur + 1) × secondes × 0,25` abandonnée : une potion forte dure moitié moins longtemps, donc les potions I et II donnaient presque la même dose (11,25 et 10).
   - Valeurs par défaut (0,1) : potion de Radiation I (45 s) → 4,5 ; longue (90 s) → 9 (Radiation I) ; forte (20 s, niveau II) → 12 (Radiation II) ; yellowcake (30 s, niveau III) → 28 (Radiation III).
   - Conséquence : le lait ne soigne plus la radiation (l'effet revient au tick suivant tant que la dose est là). La décontamination reste une idée pour plus tard.
 - [x] **Redescente** quand le gain est nul : rémanence pendant `decay_delay` secondes, puis `− decay_per_second` par seconde jusqu'à 0. Tout gain relance le délai.
 - [x] Le palier est calculé à partir de la dose accumulée (`getAmplifier`).
 - [x] **Résistance** retirée du total (le palier suit la dose accumulée) ; appliquée au gain et aux dégâts (`RadiationEffect.applyEffectTick` : `2^niveau × (1 − résistance)`). À résistance 1, pas d'effet (`amp = -1`).
-- [x] **Entités à résistance 1** : `isImmune` (spectateur, tag `irradiated_immune`, `entity_blacklist`, interrupteur général) saute tout le tick ; `canBeIrradiated` = pas immunisé et résistance < 1 (peut encore gagner de la dose). Une entité à résistance 1 redescend normalement, sans effet ; l'effet revient si la protection est retirée avant que la dose soit à 0.
+- [x] **Entités à résistance 1** : `isImmune` (spectateur, tag `irradiated_immune`, `entity_blacklist`, interrupteur général) saute tout le tick (le tag sortira de `isImmune` avec la partie 3 : voir « Mobs irradiés du mod ») ; `canBeIrradiated` = pas immunisé et résistance < 1 (peut encore gagner de la dose). Une entité à résistance 1 redescend normalement, sans effet ; l'effet revient si la protection est retirée avant que la dose soit à 0.
 - [x] `applyEffects` : l'effet suit la dose accumulée ; les potions et le yellowcake passent par les paquets (voir plus haut), ils ne sont plus annulés.
 - [x] Les mobs n'ont plus d'attachment tant que rien ne les irradie (`getExistingData`) : avant, `getData` en créait un sur toutes les entités vivantes du monde.
 - [x] Paramètres réglables en config serveur (`CRadiation`) :
@@ -204,10 +204,14 @@ Aujourd'hui (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5
 - [ ] Sources d'entités non sauvegardées : elles vivent et disparaissent avec l'entité.
 - [ ] Retirer `VicinityEffect` (ou le refaire) : sa map `cooldowns` est un champ de l'instance unique de `MobEffect`, donc partagée par tous les porteurs.
 - [x] Remplacer `applyContagion` pour les sources non-entités (fluide, feu de camp, ventilateur, tuyau) par un débit pendant le contact : `applyContactRate(entité, débit, origine)`, valable 10 ticks après le dernier appel (le tuyau rafraîchit toutes les 5 ticks), le plus fort l'emporte. L'origine est gardée pour la télémétrie.
-- [ ] **Incertain : mobs irradiés du mod sources permanentes.** Piste discutée avec un autre dev : les mobs irradiés du mod (`IrradiatedCat`, `IrradiatedChicken`, `IrradiatedCow`, `IrradiatedWolf`) émettraient de la radiation en permanence, même sans dose accumulée. Pas tranché, à confirmer avant de l'implémenter. Points à vérifier si on le garde :
-  - force et portée fixes, ou liées à un niveau propre au mob ;
-  - effet sur une ferme ou un chat apprivoisé (source permanente à côté de la base) ;
-  - leur contagion vers d'autres entités doit rester soumise au plafond de contagion, pour ne pas recréer une boucle sans fin. Attention : s'ils émettent sans dose accumulée, le plafond `coefficient × dose` vaut 0 ; il faudrait leur donner une dose de référence fixe.
+- [ ] **Mobs irradiés du mod (mutants) : accumulent sans dégâts, émettent selon leur dose** (décidé le 10/12/2026, croisé avec `PROTOTYPE_EVOLUTION_MOBS_IRRADIES.md`). Le tag `irradiated_immune` garde son nom mais change de sens :
+  - une entité taguée **accumule de la dose** (biome, gaz, contacts, contagion) mais ne reçoit **ni dégâts ni effet** (même rendu qu'à résistance 1, sans bloquer le gain) ;
+  - elle **émet selon sa dose** comme toute entité irradiée : pas d'émission permanente ni de dose de référence fixe, le plafond de contagion `coefficient × dose` s'applique normalement ;
+  - un mutant apprivoisé ramené loin de toute source redescend à 0 en quelques minutes et arrête d'émettre : pas de source permanente à côté de la base ;
+  - `isImmune` ne teste plus ce tag ; la vraie immunité totale reste pour le spectateur, `entity_blacklist` et l'interrupteur général ;
+  - la mutation (prototype) progresse tant que la dose accumulée est > 0 ;
+  - écarté : émission réservée aux mobs agressifs (aucun des 4 mutants n'est agressif, et ils ne le deviendront pas : l'agressivité générale a été retirée du prototype de mutation) ;
+  - piste pour plus tard : force d'émission qui augmente avec le niveau de mutation.
 
 ### 3. Équilibrer l'effet de radiation
 

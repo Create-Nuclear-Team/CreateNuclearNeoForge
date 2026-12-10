@@ -867,12 +867,41 @@ public static BehaviorNode combine(BehaviorNode existing, BehaviorNode newOne) {
 > rien enregistré dans `CreateNuclear.onCtor`**. Tout le code de cette section a été écrit en
 > discussion, pas vérifié à la compilation.
 
+## Révision du 10/12/2026 (croisement avec `TACHES_RADIATION_SOURCES.md`)
+
+Décisions prises avec l'utilisateur en croisant ce prototype avec le nouveau système de radiation
+(tâche 2 de `TACHES_RADIATION_SOURCES.md`). Elles priment sur le code de cet addendum, déjà mis à
+jour en conséquence :
+
+- **Pas d'agressivité générale.** Les phases `SOLO_AGGRESSIVE` (cibler toute entité) et
+  `SPECIES_AGGRESSIVE` (cibler sa propre espèce) sont retirées : transformer tous les mobs irradiés
+  en mobs agressifs serait pénible à jouer et pas réaliste. Un mutant garde le comportement de son
+  espèce.
+- **Pas de phases de comportement génériques.** Meute, chef de meute et fusion par combat sont
+  retirés du prototype (`MutationPhase`, `PhaseGoals`, `PackCoordinator`, `PackFusionHandler`).
+  La meute sera un comportement propre à un seul mob, codé dans ce mob, pas un palier commun à
+  tous les mutants : le moteur générique se limite au niveau, aux attributs et à l'apparence, et
+  prévient le mob à chaque passage de niveau (`MutatingHost.onMutationLevelUp`).
+- **Les mutants accumulent de la radiation.** Le tag `irradiated_immune` garde son nom mais change
+  de sens : une entité taguée accumule de la dose (biome, gaz, contacts, contagion) **sans dégâts ni
+  effet**, et émet selon sa dose comme toute entité irradiée (tâche 2, partie 3). Avant, elle était
+  totalement immunisée, ce qui aurait empêché toute progression de mutation.
+- **La progression lit la dose accumulée.** Le hook de tick ne teste plus `canBeIrradiated` ni les
+  anciens champs `getRadiation()` / `getContagionTicks()` : un mutant progresse tant que sa dose
+  accumulée est > 0 (rémanence comprise) et s'arrête quand elle retombe à 0. Un mutant apprivoisé
+  ramené à la base loin de toute source arrête donc de progresser et d'émettre au bout de quelques
+  minutes.
+- **Piste pour plus tard** : la force d'émission d'un mutant pourrait augmenter avec son niveau de
+  mutation (un vieux mutant plus dangereux qu'un jeune). Rien n'est prévu dans la
+  tâche 2 pour ça.
+
 ## Cahier des charges posé par l'utilisateur
 
 - Nombre de paliers : pas de plafond fixe fixé a priori (`Integer.MAX_VALUE` en théorie).
-- Progression comportementale par palier : agressivité envers **toute** entité → puis restreinte
-  aux entités de **même espèce/tag** → puis **formation de meute** → puis **fusion par combat**
-  (absorber le niveau d'un mutant de même espèce tué).
+- Progression comportementale par palier : **retirée** (révision du 10/12/2026 ci-dessus). Les
+  paliers prévus au départ (agressivité envers toute entité, puis envers la même espèce, puis
+  meute, puis fusion par combat entre chefs) ne seront pas faits de façon générique ; un mob
+  précis peut avoir ses propres comportements (la meute pour un seul mob, par exemple).
 - Changement de texture/modèle uniquement aux paliers "importants", pas à chaque niveau.
 - Temps pour passer de niveau 1→2 : 10 min. De 2→3 : 30 min. Au-delà, niveau `n` = `e^n` minutes.
 - Objection soulevée pendant la discussion, tranchée par l'utilisateur : `e^n` minutes littéral
@@ -881,21 +910,19 @@ public static BehaviorNode combine(BehaviorNode existing, BehaviorNode newOne) {
   croissance linéaire au-delà**, pour que la progression reste atteignable sur le très long terme
   sans jamais heurter un mur numérique.
 
-## Modèle à deux axes : niveau continu vs phase discrète
+## Le niveau, seule valeur stockée
 
 Point de conception central, pour ne pas répéter l'erreur "un timer qui ajoute des trucs au
-hasard" sous une autre forme : **le niveau (entier non borné) et la phase de comportement (une
-poignée de valeurs finies) sont deux choses séparées.** Le niveau est un curseur continu qui monte
-tout seul avec le temps ; la phase est une petite table de seuils écrite une fois, qui lit ce
-curseur. C'est exactement le même principe que `radiationLevel1/2/3 → amplifierLevel0/1/2` déjà
-dans le mod — pas une nouveauté architecturale, juste appliqué à un axe temporel au lieu d'un axe
-d'intensité.
+hasard" sous une autre forme : **le niveau est un entier qui monte tout seul avec le temps
+d'exposition, et tout le reste en est déduit** (attributs, apparence, comportements propres à un
+mob). C'est le même principe que `radiationLevel1/2/3 → amplifierLevel0/1/2` déjà dans le mod,
+appliqué à un axe temporel au lieu d'un axe d'intensité.
 
 Autre principe repris du reste du repo (cohérent avec le refacto récent
 `d2a92a4 refactor(blueprint): drop stored graphite/uranium timers and derive patternAll on
-demand`) : **seuls `level` et `ticksInLevel` sont persistés/synchronisés. Phase et apparence sont
-des fonctions pures de `level`, recalculées à la demande, jamais stockées séparément** — pas de
-risque de désynchronisation entre "niveau" et "apparence affichée".
+demand`) : **seuls `level` et `ticksInLevel` sont persistés/synchronisés. L'apparence est une
+fonction pure de `level`, recalculée à la demande, jamais stockée séparément** — pas de risque de
+désynchronisation entre "niveau" et "apparence affichée".
 
 ## Courbe de temps par niveau — exponentielle bornée puis linéaire
 
@@ -948,7 +975,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 /** Persisté : niveau + temps passé au niveau courant. Phase et apparence sont dérivées à la
- *  demande (voir MutationPhase/VisualStage), jamais stockées. */
+ *  demande (voir VisualStage), jamais stockées. */
 public class MutationCapability {
     public static final Codec<MutationCapability> CODEC = RecordCodecBuilder.create(i -> i.group(
         Codec.INT.optionalFieldOf("level", 0).forGetter(MutationCapability::getLevel),
@@ -982,36 +1009,6 @@ public class MutationCapability {
 À enregistrer dans `CNAttachmentTypes.java` à côté de `RADIATION`, même style :
 `AttachmentType.builder(MutationCapability::new).serialize(CODEC).sync(STREAM_CODEC)`.
 
-## Phases — petite table finie, pas un palier par niveau
-
-```java
-package net.nuclearteam.createnuclear.api.mutation;
-
-public enum MutationPhase {
-    SOLO_AGGRESSIVE(1),    // cible toute entité vivante à portée
-    SPECIES_AGGRESSIVE(2), // se restreint aux entités de même espèce/tag
-    PACK_FORMING(4),       // rejoint/forme une meute de mutants en phase PACK_FORMING+
-    COMBAT_FUSION(8);      // absorbe le niveau des mutants de même espèce tués
-
-    public final int minLevel;
-    MutationPhase(int minLevel) { this.minLevel = minLevel; }
-
-    public static MutationPhase forLevel(int level) {
-        MutationPhase result = SOLO_AGGRESSIVE;
-        for (MutationPhase phase : values()) {
-            if (level >= phase.minLevel) result = phase;
-        }
-        return result;
-    }
-}
-```
-
-Les seuils (`1, 2, 4, 8`) sont un point de configuration à trancher plus tard (constantes, config
-serveur, ou JSON comme `EntityTraitMapping` — un seul fichier de config, pas un système par
-palier). Rien n'empêche `PACK_FORMING`/`COMBAT_FUSION` de rester actifs à tous les niveaux
-au-dessus de leur seuil (pas de fenêtre fermante) : un mutant de très haut niveau garde toutes les
-capacités des phases précédentes.
-
 ## Le hook de tick — accumulation, passage de niveau, dispatch
 
 ```java
@@ -1026,7 +1023,6 @@ import net.nuclearteam.createnuclear.CNAttachmentTypes;
 import net.nuclearteam.createnuclear.CreateNuclear;
 import net.nuclearteam.createnuclear.api.mutation.LevelCurve;
 import net.nuclearteam.createnuclear.api.mutation.MutatingHost;
-import net.nuclearteam.createnuclear.api.mutation.MutationPhase;
 import net.nuclearteam.createnuclear.content.mutation.capability.MutationCapability;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 
@@ -1043,11 +1039,13 @@ public class MutationHandler {
     private static void tick(LivingEntity entity, MutatingHost host) {
         Level level = entity.level();
         if (level.isClientSide) return;
-        if (!RadiationCapability.canBeIrradiated(entity)) return;
 
-        RadiationCapability radiation = entity.getData(CNAttachmentTypes.RADIATION);
-        boolean contaminated = radiation.getRadiation() > 0 || radiation.getContagionTicks() > 0;
-        if (!contaminated) return; // pas d'exposition active = pas de progression, pas de régression non plus
+        // Dose accumulée (tâche 2) : couvre biome, gaz, contacts et contagion, rémanence comprise.
+        // Les mutants (tag irradiated_immune) accumulent de la dose sans dégâts ni effet.
+        // getExistingData : ne crée pas d'attachment sur un mob jamais irradié.
+        double dose = entity.getExistingData(CNAttachmentTypes.RADIATION)
+            .map(RadiationCapability::getDose).orElse(0D);
+        if (dose <= 0) return; // pas de dose = pas de progression, pas de régression non plus
 
         MutationCapability mutation = entity.getData(CNAttachmentTypes.MUTATION);
         long threshold = LevelCurve.ticksToNextLevel(mutation.getLevel());
@@ -1066,11 +1064,7 @@ public class MutationHandler {
     private static void onLevelUp(LivingEntity entity, MutatingHost host, int previousLevel, int newLevel) {
         AttributeScaling.apply(entity, newLevel); // toujours : id de modifier stable -> replace, jamais d'empilement
 
-        MutationPhase previousPhase = MutationPhase.forLevel(previousLevel);
-        MutationPhase newPhase = MutationPhase.forLevel(newLevel);
-        if (newPhase != previousPhase) {
-            PhaseGoals.swap(host, newPhase); // change de comportement seulement au changement de phase, pas à chaque niveau
-        }
+        host.onMutationLevelUp(previousLevel, newLevel); // comportements propres au mob, s'il en a
         // VisualStage.forLevel(newLevel) est une fonction pure lue côté client directement depuis
         // MutationCapability#getLevel() synchronisé - aucun champ "visualStage" supplémentaire à stocker/synchroniser.
     }
@@ -1084,74 +1078,24 @@ au lieu d'empiler : relire les mêmes 10 minutes de jeu après un crash/reload n
 bonus. Non détaillé ici (fonction `f` à définir : linéaire, ou elle-même plafonnée comme
 `LevelCurve`).
 
-## Limite réelle non contournable : `goalSelector`/`targetSelector` sont `protected`
+## Comportements propres à un mob
 
-Même famille de contrainte JVM que `IrradiatedEvolver` dans l'addendum précédent, pour la même
-raison : `Mob#goalSelector` et `Mob#targetSelector` (vanilla) sont des champs `protected`,
-inaccessibles depuis une classe hors du package `net.minecraft.world.entity`. Un moteur générique
-extérieur ne peut donc pas ajouter/retirer un `Goal` sur un mob quelconque — **le mob mutant doit
-exposer lui-même ses sélecteurs**, une fois, sur sa classe :
+Pas de comportement générique par palier (révision du 10/12/2026). Un mob qui veut changer de
+comportement avec son niveau (la meute pour un seul mob, par exemple) le code lui-même, dans sa
+classe. Ça règle aussi une contrainte JVM relevée dans la première version : `Mob#goalSelector` et
+`Mob#targetSelector` sont `protected`, donc un moteur générique extérieur ne peut pas ajouter ou
+retirer un `Goal` ; le mob, lui, y a accès directement.
 
 ```java
 package net.nuclearteam.createnuclear.api.mutation;
 
-import net.minecraft.world.entity.ai.goal.GoalSelector;
-
-/** À implémenter par toute classe de mob mutant, en renvoyant ses champs goalSelector/
- *  targetSelector protégés existants - le seul câblage "prévu à l'avance" nécessaire, côté mob
- *  mutant lui-même, jamais par palier ni par espèce croisée. */
+/** Marque un mob qui mute avec le temps d'exposition (MutationHandler ne fait progresser que
+ *  ceux-là), et le prévient à chaque passage de niveau. */
 public interface MutatingHost {
-    GoalSelector getMutableGoalSelector();
-    GoalSelector getMutableTargetSelector();
+    /** Appelé côté serveur à chaque passage de niveau, après la mise à jour des attributs. */
+    default void onMutationLevelUp(int previousLevel, int newLevel) {}
 }
 ```
-
-## Swap de comportement au changement de phase
-
-```java
-package net.nuclearteam.createnuclear.api.mutation;
-
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.goal.GoalSelector;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
-
-/** Un seul Goal de ciblage actif à la fois, remplacé (pas empilé) à chaque changement de phase. */
-public final class PhaseGoals {
-    private PhaseGoals() {}
-
-    public static void swap(MutatingHost host, MutationPhase newPhase) {
-        if (!(host instanceof Mob mob)) return;
-        GoalSelector targetSelector = host.getMutableTargetSelector();
-
-        targetSelector.removeAllGoals(goal -> goal instanceof PhaseTargetGoal);
-
-        switch (newPhase) {
-            case SOLO_AGGRESSIVE -> targetSelector.addGoal(1,
-                new PhaseTargetGoal(mob, e -> true)); // toute entité vivante
-            case SPECIES_AGGRESSIVE, PACK_FORMING, COMBAT_FUSION -> targetSelector.addGoal(1,
-                new PhaseTargetGoal(mob, e ->
-                    !e.getType().is(CNEntityTags.IRRADIATED_IMMUNE.tag) && e.getType() == mob.getType()));
-        }
-        // PACK_FORMING/COMBAT_FUSION ajoutent en plus leurs propres Goals sans toucher au
-        // ciblage - voir les deux sections suivantes, non finalisées.
-    }
-
-    /** Marqueur pour retrouver/retirer le Goal installé par la phase précédente. */
-    private static class PhaseTargetGoal extends NearestAttackableTargetGoal<LivingEntity> {
-        PhaseTargetGoal(Mob mob, java.util.function.Predicate<LivingEntity> predicate) {
-            super(mob, LivingEntity.class, 10, true, false, (e, l) -> predicate.test(e));
-        }
-    }
-}
-```
-
-**Point à vérifier avant implémentation réelle** (marqué comme tel, pas confirmé) : la signature
-exacte du dernier paramètre de `NearestAttackableTargetGoal` (prédicat `TargetingConditions`-based
-vs `BiPredicate<LivingEntity, ServerLevel>` vs autre) dépend des mappings/version exacts — à
-recouper avec les sources décomposées comme indiqué dans le prompt de vérification tout en haut du
-document, avant de copier ce code tel quel.
 
 ## Apparence — paliers "importants", pas un par niveau
 
@@ -1159,7 +1103,7 @@ document, avant de copier ce code tel quel.
 package net.nuclearteam.createnuclear.api.mutation;
 
 /** Fonction pure : quel "stage" visuel afficher pour un niveau donné. Paliers rapprochés au
- *  début (1, 2, 4, 8, correspondant aux changements de phase), puis en puissances de 2 - cohérent
+ *  début (1, 2, 4, 8), puis en puissances de 2 - cohérent
  *  avec le fait que le temps entre niveaux explose déjà après LEVEL_CAP, donc les changements
  *  visuels ralentissent naturellement avec la progression. */
 public final class VisualStage {
@@ -1180,178 +1124,14 @@ précédent sur `ModelPart`/`PartDefinition`. Le renderer du mob mutant lit
 `VisualStage.forLevel(mutation.getLevel())` à chaque frame à partir du `level` déjà synchronisé,
 sans champ supplémentaire.
 
-## Formation de meute et fusion par combat — précision de l'utilisateur
-
-> Clarification apportée en discussion : `COMBAT_FUSION` n'est pas "tuer n'importe quel mutant de
-> même espèce absorbe son niveau" (ce que le brouillon ci-dessus laissait entendre). Le vrai
-> scénario : **deux meutes, chacune avec un chef de même niveau ; les deux chefs s'affrontent, et
-> le vainqueur fusionne la meute du vaincu dans la sienne.** Ça couple `PACK_FORMING` et
-> `COMBAT_FUSION` — la fusion n'a de sens qu'une fois la notion de meute/chef posée, donc les deux
-> sont détaillées ensemble ici plutôt que traitées comme deux bullets séparés.
->
-> Précision d'interprétation à confirmer avec l'utilisateur si erronée : le chef vaincu meurt dans
-> l'affrontement (c'est un combat, pas une négociation), donc la meute résultante ne peut pas être
-> dirigée par lui — le code ci-dessous fait toujours atterrir les membres absorbés sous le chef
-> **vainqueur**, quel que soit le sens exact de "fusionne sa meute à celle du vaincu" dans la
-> formulation d'origine.
-
-### Registre de meutes (support commun aux deux phases)
-
-```java
-package net.nuclearteam.createnuclear.api.mutation;
-
-import java.util.*;
-
-/**
- * Registre serveur en mémoire : quelles meutes existent, qui est le chef, qui sont les membres.
- * Pas de persistance dans ce prototype (à porter sur SavedData si retenu - une meute qui
- * disparaît au redémarrage du serveur n'est pas forcément un problème, à trancher plus tard).
- */
-public final class PackCoordinator {
-    private static final Map<UUID, Pack> PACKS_BY_ID = new HashMap<>();
-    private static final Map<UUID, UUID> PACK_BY_MEMBER = new HashMap<>(); // mutantId -> packId
-
-    private PackCoordinator() {}
-
-    public static final class Pack {
-        final UUID id = UUID.randomUUID();
-        UUID leaderId;
-        final Set<UUID> memberIds = new HashSet<>();
-    }
-
-    /** Un mutant qui atteint PACK_FORMING sans meute à proximité devient chef de sa propre meute
-     *  solo - le Goal de ralliement (non détaillé ici) le fait rejoindre une meute existante si
-     *  un autre membre de même phase est trouvé à portée avant l'appel à cette méthode. */
-    public static Pack createSoloPack(UUID leaderId) {
-        Pack pack = new Pack();
-        pack.leaderId = leaderId;
-        pack.memberIds.add(leaderId);
-        PACKS_BY_ID.put(pack.id, pack);
-        PACK_BY_MEMBER.put(leaderId, pack.id);
-        return pack;
-    }
-
-    public static Optional<Pack> packOf(UUID mutantId) {
-        return Optional.ofNullable(PACK_BY_MEMBER.get(mutantId)).map(PACKS_BY_ID::get);
-    }
-
-    public static boolean isLeader(UUID mutantId) {
-        return packOf(mutantId).map(p -> p.leaderId.equals(mutantId)).orElse(false);
-    }
-
-    /** Le pack du vainqueur absorbe tous les membres du pack du vaincu (chef vaincu inclus, mort
-     *  mais gardé en trace) ; le pack du vaincu disparaît. */
-    public static void mergeLoserIntoWinner(UUID winnerId, UUID loserId) {
-        Pack winnerPack = packOf(winnerId).orElseGet(() -> createSoloPack(winnerId));
-        packOf(loserId).ifPresent(loserPack -> {
-            for (UUID memberId : loserPack.memberIds) {
-                winnerPack.memberIds.add(memberId);
-                PACK_BY_MEMBER.put(memberId, winnerPack.id);
-            }
-            PACKS_BY_ID.remove(loserPack.id);
-        });
-    }
-}
-```
-
-### Ciblage prioritaire chef-contre-chef, ajouté à `PhaseGoals.swap`
-
-Le ciblage `SPECIES_AGGRESSIVE` déjà en place couvre les membres non-chefs ; `COMBAT_FUSION` ajoute
-un second `Goal`, **de priorité plus haute** (donc évalué en premier par le `GoalSelector` — plus
-petit nombre = plus prioritaire, convention vanilla), actif seulement si le mutant est lui-même
-chef, et qui ne cible que d'autres chefs de même espèce **et même niveau exact** :
-
-```java
-// dans PhaseGoals, case COMBAT_FUSION du switch précédent :
-case COMBAT_FUSION -> {
-    targetSelector.addGoal(1, new PhaseTargetGoal(mob, speciesPredicate(mob))); // hérité de SPECIES_AGGRESSIVE
-    if (PackCoordinator.isLeader(mob.getUUID())) {
-        targetSelector.addGoal(0, new PhaseTargetGoal(mob, rivalLeaderPredicate(mob)));
-    }
-}
-```
-
-```java
-private static java.util.function.Predicate<LivingEntity> speciesPredicate(Mob mob) {
-    return e -> !e.getType().is(CNTags.CNEntityTags.IRRADIATED_IMMUNE.tag) && e.getType() == mob.getType();
-}
-
-/** Ne cible que les chefs de meute rivaux, de même espèce, au niveau exactement identique - la
- * condition "même niveau" posée par l'utilisateur, pas "n'importe quel chef ennemi". */
-private static java.util.function.Predicate<LivingEntity> rivalLeaderPredicate(Mob self) {
-    int selfLevel = self.getData(CNAttachmentTypes.MUTATION).getLevel();
-    return e -> e.getType() == self.getType()
-        && e instanceof MutatingHost
-        && PackCoordinator.isLeader(e.getUUID())
-        && e.getData(CNAttachmentTypes.MUTATION).getLevel() == selfLevel;
-}
-```
-
-### Le hook de fusion — `LivingDeathEvent`, même point d'insertion que l'addendum précédent
-
-```java
-package net.nuclearteam.createnuclear.content.mutation;
-
-import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import net.nuclearteam.createnuclear.CNAttachmentTypes;
-import net.nuclearteam.createnuclear.CreateNuclear;
-import net.nuclearteam.createnuclear.api.mutation.MutatingHost;
-import net.nuclearteam.createnuclear.api.mutation.PackCoordinator;
-import net.nuclearteam.createnuclear.content.mutation.capability.MutationCapability;
-
-@EventBusSubscriber(modid = CreateNuclear.MOD_ID)
-public class PackFusionHandler {
-
-    @SubscribeEvent
-    public static void onDeath(LivingDeathEvent event) {
-        LivingEntity victim = event.getEntity();
-        if (!(event.getSource().getEntity() instanceof LivingEntity killer)) return;
-        if (!(victim instanceof MutatingHost) || !(killer instanceof MutatingHost)) return;
-
-        // Fusion réservée aux duels chef contre chef - un chef qui tue un simple membre de meute
-        // rivale (via le Goal SPECIES_AGGRESSIVE hérité) ne déclenche aucune fusion.
-        if (!PackCoordinator.isLeader(victim.getUUID()) || !PackCoordinator.isLeader(killer.getUUID())) return;
-
-        MutationCapability victimCap = victim.getData(CNAttachmentTypes.MUTATION);
-        MutationCapability killerCap = killer.getData(CNAttachmentTypes.MUTATION);
-        if (victimCap.getLevel() != killerCap.getLevel()) return; // condition posée par l'utilisateur : même niveau exact
-
-        PackCoordinator.mergeLoserIntoWinner(killer.getUUID(), victim.getUUID());
-    }
-}
-```
-
-Le `Goal` de cohésion des membres absorbés (non détaillé ici, mentionné dans le "non conçu"
-ci-dessous) n'a rien à faire de spécial au moment de la fusion : il relit `PackCoordinator.packOf`
-en continu, donc un membre dont le pack a changé d'ID se met à suivre le nouveau chef dès le tick
-suivant, sans événement dédié à câbler.
-
 ## Ce qui reste à l'état d'esquisse, pas de code vérifié
 
-- **Ralliement/cohésion de meute** : le `Goal` de recherche du membre le plus proche de même phase
-  à portée (pour rejoindre une meute existante plutôt que rester en `createSoloPack`), et le `Goal`
-  de cohésion (`FollowPackLeaderGoal` ou équivalent, qui relit `PackCoordinator.packOf` en continu
-  comme noté plus haut). Pas différent dans l'esprit des meutes de loups vanilla, mais rien de
-  réutilisable tel quel ici (`Wolf` vanilla n'expose pas son mécanisme de meute publiquement).
-  **Non conçu dans ce document.**
-- **Persistance de `PackCoordinator`** : le registre proposé est en mémoire pure (`HashMap`
-  statique) — une meute ne survit pas à un redémarrage serveur. À porter sur `SavedData` si retenu
-  en l'état, ou accepter la perte comme comportement voulu. **Non tranché.**
-- **Cas des chefs de niveaux différents** : la condition de fusion posée par l'utilisateur exige un
-  niveau exactement identique. Rien n'est spécifié pour un duel entre chefs de niveaux différents
-  (pas de fusion, mais le combat lui-même a-t-il lieu ? Le `Goal` `rivalLeaderPredicate` ci-dessus
-  ne les cible simplement jamais l'un l'autre en priorité — ils peuvent toujours s'entre-tuer via le
-  `Goal` `SPECIES_AGGRESSIVE` hérité, sans fusion). **Comportement par défaut, pas explicitement
-  demandé.**
 - **`AttributeScaling.apply`** : la fonction `f(level) -> valeur de modifier` par attribut n'est
   pas définie ici — à choisir en cohérence avec `LevelCurve` (elle-même plafonnée) pour éviter
   qu'un mutant de très haut niveau devienne un one-shot-kill par simple empilement linéaire non
   borné.
 - Enregistrement réel : `MutationCapability` dans `CNAttachmentTypes.java`, `MutationHandler`/
-  `PhaseGoals`/`VisualStage` dans `CreateNuclear.onCtor(...)`, et **au moins un mob candidat qui
+  `VisualStage` dans `CreateNuclear.onCtor(...)`, et **au moins un mob candidat qui
   implémente `MutatingHost`** — aucun des trois mobs irradiés existants (`IrradiatedWolf/Cat/
   Chicken`, tous `TamableAnimal`) n'a été pensé pour ça à l'origine (même remarque que dans les
   "points ouverts" de l'addendum précédent).

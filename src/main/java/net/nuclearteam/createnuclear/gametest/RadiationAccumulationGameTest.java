@@ -76,6 +76,12 @@ public class RadiationAccumulationGameTest {
         assertClose(helper, "dose from the level II potion",
                 config().radiationLevel1.get() + 20 * config().effectDosePerSecond.get(), dose(other));
         helper.assertTrue(dose(other) > dose(pig), "level II must give more than level I");
+
+        // A second application (another potion, a lingering cloud) only adds its margin, not the threshold again
+        double before = dose(other);
+        other.addEffect(new MobEffectInstance(CNEffects.RADIATION, 410 / 4, 1)); // lingering cloud: duration / 4
+        assertClose(helper, "second application adds only its margin",
+                before + (410 / 4 / 20) * config().effectDosePerSecond.get(), dose(other));
         helper.succeed();
     }
 

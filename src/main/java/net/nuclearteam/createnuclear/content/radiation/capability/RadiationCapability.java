@@ -248,9 +248,11 @@ public class RadiationCapability {
     /**
      * Radiation effect applied from outside (potion, yellowcake, {@code /effect}, another mod): converted into a
      * dose packet, and the effect itself is not applied (otherwise the next tick would remove or replace it, since
-     * the level follows the accumulated dose). Packet = {@link #levelThreshold threshold of the effect's level}
-     * + {@code seconds × effect_dose_per_second}: the effect gives exactly its level, and its duration only adds a
-     * margin above the threshold (how long the level lasts before decaying).
+     * the level follows the accumulated dose). New dose = {@code max(dose, threshold of the effect's level)}
+     * + {@code seconds × effect_dose_per_second} (resistance applied to the difference): the effect gives its level,
+     * and its duration only adds a margin above it (how long the level lasts before decaying). The threshold is never
+     * stacked: several potions, or a lingering cloud re-applying the effect every second, only add their margins.
+     * Splash potions keep the vanilla rule: the duration, so the margin, shrinks with the distance to the impact.
      * <p>
      * Not {@code amplifier × duration}: vanilla-style potions halve the duration when the level doubles, so both
      * would give the same dose.
@@ -265,8 +267,12 @@ public class RadiationCapability {
         if (entity.level().isClientSide) return;
 
         int seconds = instance.isInfiniteDuration() ? INFINITE_EFFECT_SECONDS : Math.max(1, instance.getDuration() / 20);
-        double amount = levelThreshold(instance.getAmplifier()) + seconds * CNConfigs.server().radiation.effectDosePerSecond.get();
-        addDosePacket(entity, amount);
+        // Raises the dose to the effect's level (if below), then adds the margin. Never adds the threshold on top of
+        // an existing dose: repeated applications (several potions, a lingering cloud every second) would stack it.
+        double current = entity.getExistingData(CNAttachmentTypes.RADIATION).map(RadiationCapability::getDose).orElse(0D);
+        double target = Math.max(current, levelThreshold(instance.getAmplifier()))
+                + seconds * CNConfigs.server().radiation.effectDosePerSecond.get();
+        addDosePacket(entity, target - current);
         event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
     }
 
