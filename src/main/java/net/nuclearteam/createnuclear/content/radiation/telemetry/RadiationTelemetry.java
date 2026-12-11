@@ -13,16 +13,28 @@ import java.util.*;
 
 /**
  * Exposure side of the {@value RadiationTelemetryModule#ID} module, called by
- * {@code RadiationCapability.tickRadiation} for every irradiable entity.
+ * {@code RadiationCapability.tickRadiation} for every entity with a dose or receiving radiation.
  * <p>
- * Two levels of detail, recorded at the same time:
+ * Follows the <b>accumulation model</b> (task 2): every source is a rate, the rates fill an accumulated dose, and
+ * the Radiation level follows that dose. Two levels of detail, recorded at the same time:
  * <ul>
- *   <li><b>aggregated</b>, always: subjects {@code all_players} and {@code all_mobs}, ticks spent at
- *       each Radiation level ({@code ticks_radiation_N}) and distribution of the gas rate;</li>
- *   <li><b>per entity</b>, for the first entities exposed in the session, up to {@code detail_limit_players}
+ *   <li><b>aggregated</b>, always: subjects {@code all_players} and {@code all_mobs}.
+ *     <ul>
+ *       <li>ticks spent at each Radiation level ({@code ticks_radiation_N}), and with a dose but no effect
+ *           ({@code ticks_dose_no_effect}: resistance 1 or mutant);</li>
+ *       <li>phase of the dose: {@code ticks_gaining}, {@code ticks_holding} (decay delay), {@code ticks_decaying},
+ *           {@code ticks_at_max_dose};</li>
+ *       <li>distributions: {@code total_rate} and {@code gas_rate} (ticks with a rate), {@code gain} (dose gained per
+ *           tick, resistance and contagion cap applied), {@code dose} (accumulated, ticks with a dose);</li>
+ *       <li>{@code dose_avoided}: total dose kept away by the resistance since the session start;</li>
+ *       <li>irradiation episodes (dose from 0 back to 0): {@code irradiation_ticks}, {@code recovery_ticks}
+ *           (from the last gain to 0), {@code peak_dose};</li>
+ *       <li>dose packets (potions, yellowcake, {@code /effect}): {@code packets}, {@code packet_dose}.</li>
+ *     </ul></li>
+ *   <li><b>per entity</b>, for the first entities with a dose in the session, up to {@code detail_limit_players}
  *       players and {@code detail_limit_mobs} mobs: an anonymous label ({@code player_1}, {@code mob_3}),
- *       its own ticks per level, its dose breakdown and its level changes at INFO. Separate limits, so a
- *       group of mobs can never take the players' slots.</li>
+ *       its own ticks per level, its accumulated dose, its rate breakdown and its level changes at INFO. Separate
+ *       limits, so a group of mobs can never take the players' slots.</li>
  *   <li><b>protected entities</b> ({@code isInvulnerable}, not {@code isAffectedByPotions}): counted in
  *       {@code ticks_invulnerable} / {@code ticks_not_affected_by_potions}, and reported once per session
  *       by {@code protected entity irradiated}, whatever the detail limits.</li>
@@ -31,7 +43,7 @@ import java.util.*;
  * written; the entity itself is passed to the event so the {@code PrivacyFilter} reduces it to
  * {@code <player>} or its type id.
  * <p>
- * Each exposure tick is also passed to {@link ContagionTelemetry} (contagion chain and episode end).
+ * Each exposure tick is also passed to {@link ContagionTelemetry} (contagion episodes, chains, cap).
  * <p>
  * State is reset by the module at session start and stop. Server thread only.
  */
@@ -62,25 +74,63 @@ public final class RadiationTelemetry {
     private static boolean playerLimitReached;
     private static boolean mobLimitReached;
 
+    /** Irradiation episodes in progress (dose above 0), by entity; memory only, never written. */
+    private static final Map<UUID, Irradiation> irradiations = new HashMap<>();
+    /** Dose kept away by the resistance since the session start (counters are integers, hence a gauge). */
+    private static double avoidedPlayers;
+    private static double avoidedMobs;
+
+    /** One irradiation episode: from the first gain (dose above 0) to the tick the dose is back to 0. */
+    private static final class Irradiation {
+        final long start;
+        long lastGain;
+        double peakDose;
+        int peakLevel;
+
+        private Irradiation(long start) {
+            this.start = start;
+            this.lastGain = start;
+        }
+    }
+
     private RadiationTelemetry() {}
 
     /**
-     * Breakdown of the radiation received by an entity during one tick (accumulation model, task 2 part 2):
-     * every source is a <b>rate</b> that fills the accumulated dose.
-     * Full adaptation of the metrics to this model (gain, decay, time at the contagion cap): task 3.
+     * What happened to an entity during one radiation tick (accumulation model, task 2).
+     * Rates are before resistance; gains are the dose actually added this tick.
      *
-     * @param items      rate of the carried items ({@code item_rate_factor} applied)
-     * @param biome      rate of the biome ({@code biome_rate_factor} applied)
-     * @param contagion  contact rate (uranium fluid, campfire, fan, pipe leak) + contagion rate from irradiated
-     *                   entities (before the contagion cap)
-     * @param gas        radioactive gas rate
-     * @param resistance resistance 0..1 ({@code IRRADIATED_RESISTANCE}): only slows the gain
-     * @param total      accumulated dose after this tick: the value compared with the thresholds
+     * @param items        rate of the carried items ({@code item_rate_factor} applied)
+     * @param biome        rate of the biome ({@code biome_rate_factor} applied)
+     * @param gas          radioactive gas rate
+     * @param contact      contact rate (uranium fluid, campfire, fan, pipe leak)
+     * @param entity       contagion rate received from irradiated entities, before the contagion cap
+     * @param entityCap    contagion cap: dose above which the entity contagion adds nothing (0 if none)
+     * @param resistance   resistance 0..1 ({@code IRRADIATED_RESISTANCE})
+     * @param gain         dose gained this tick, all sources (resistance and contagion cap applied)
+     * @param entityGain   part of {@code gain} coming from the entity contagion
+     * @param entityCapped {@code true} if the contagion cap cut the entity contagion this tick
+     * @param avoided      dose kept away by the resistance this tick (entity contagion counted before its cap)
+     * @param doseBefore   accumulated dose before this tick
+     * @param dose         accumulated dose after this tick: the value compared with the thresholds
+     * @param maxDose      {@code max_dose}
+     * @param decayDelay   ticks left before the dose starts decreasing
      */
-    public record Dose(double items, double biome, double contagion, double gas, double resistance, double total) {}
+    public record Exposure(double items, double biome, double gas, double contact, double entity, double entityCap,
+                           double resistance, double gain, double entityGain, boolean entityCapped, double avoided,
+                           double doseBefore, double dose, double maxDose, int decayDelay) {
+        /** @return the total rate received, before resistance and contagion cap */
+        public double totalRate() {
+            return items + biome + gas + contact + entity;
+        }
+
+        /** @return the rate of the entity's own sources: everything except the contagion between entities */
+        public double ownRate() {
+            return items + biome + gas + contact;
+        }
+    }
 
     /**
-     * Cheap guard for the caller: one field read outside a session, so the {@link Dose} is only
+     * Cheap guard for the caller: one field read outside a session, so the {@link Exposure} is only
      * allocated while the module is recorded.
      *
      * @return {@code true} if the running session records the {@value RadiationTelemetryModule#ID} module
@@ -97,40 +147,46 @@ public final class RadiationTelemetry {
         playerLimitReached = false;
         mobLimitReached = false;
         protectedReported.clear();
+        irradiations.clear();
+        avoidedPlayers = 0;
+        avoidedMobs = 0;
         ContagionTelemetry.reset();
     }
 
     /**
-     * Records one tick of exposure of an entity.
+     * Records one radiation tick of an entity.
      *
      * @param entity      the entity
      * @param previousAmp amplifier of its Radiation effect before this tick, -1 if none
-     * @param amp         amplifier computed for this tick, -1 if no effect
-     * @param dose        dose breakdown of this tick
+     * @param amp         amplifier computed for this tick, -1 if no effect (no dose, resistance 1, mutant)
+     * @param e           what happened during this tick
      */
-    public static void onExposure(LivingEntity entity, int previousAmp, int amp, Dose dose) {
-        // Not irradiated, and was not: nothing to record (most entities, most ticks)
-        if (amp < 0 && previousAmp < 0) return;
+    public static void onExposure(LivingEntity entity, int previousAmp, int amp, Exposure e) {
+        // No dose, no rate, no effect: nothing to record (most entities, most ticks)
+        if (e.dose() <= 0 && e.doseBefore() <= 0 && e.totalRate() <= 0 && previousAmp < 0) return;
         boolean player = entity instanceof Player;
+        boolean irradiated = e.dose() > 0;
 
-        if (amp >= 0) {
-            MetricSet all = Telemetry.metrics(RadiationTelemetryModule.ID, player ? ALL_PLAYERS : ALL_MOBS);
-            all.inc(ticksAtLevel(amp));
-            if (dose.gas() > 0) all.observe("gas_rate", dose.gas());
-        }
+        MetricSet all = Telemetry.metrics(RadiationTelemetryModule.ID, player ? ALL_PLAYERS : ALL_MOBS);
+        recordAggregated(all, player, amp, e);
 
-        String label = labelFor(entity, player, amp);
-        ContagionTelemetry.afterExposure(entity, dose, label);
-        if (amp >= 0) recordProtection(entity, player, label, amp);
-        if (label != null && amp >= 0) {
+        String label = labelFor(entity, player, irradiated);
+        trackIrradiation(entity, all, label, amp, e);
+        ContagionTelemetry.afterExposure(entity, e, label);
+        if (irradiated) recordProtection(entity, player, label, amp);
+        if (label != null && irradiated) {
             MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, Subject.of(label));
-            m.inc(ticksAtLevel(amp));
-            m.observe("dose", dose.total());
-            m.gauge("items", dose.items());
-            m.gauge("biome", dose.biome());
-            m.gauge("contagion", dose.contagion());
-            m.gauge("gas", dose.gas());
-            m.gauge("resistance", dose.resistance());
+            if (amp >= 0) m.inc(ticksAtLevel(amp));
+            else m.inc("ticks_dose_no_effect");
+            m.observe("dose", e.dose());
+            if (e.gain() > 0) m.observe("gain", e.gain());
+            m.gauge("items", e.items());
+            m.gauge("biome", e.biome());
+            m.gauge("gas", e.gas());
+            m.gauge("contact", e.contact());
+            m.gauge("entity", e.entity());
+            m.gauge("entity_cap", e.entityCap());
+            m.gauge("resistance", e.resistance());
         }
 
         if (amp != previousAmp) {
@@ -143,15 +199,123 @@ public final class RadiationTelemetry {
                     // Display levels: 0 = no effect, 1 = Radiation I...
                     .attr("from", previousAmp + 1)
                     .attr("to", amp + 1)
-                    .attr("total", dose.total())
-                    .attr("items", dose.items())
-                    .attr("biome", dose.biome())
-                    .attr("contagion", dose.contagion())
-                    .attr("gas", dose.gas())
-                    .attr("resistance", dose.resistance());
+                    .attr("dose", e.dose())
+                    .attr("gain", e.gain());
+            withRates(event, e);
             withProtection(event, "", entity)
                     .emit();
         }
+    }
+
+    /** Aggregated counters and distributions of one tick ({@code all_players} or {@code all_mobs}). */
+    private static void recordAggregated(MetricSet all, boolean player, int amp, Exposure e) {
+        if (amp >= 0) all.inc(ticksAtLevel(amp));
+        else if (e.dose() > 0) all.inc("ticks_dose_no_effect");
+
+        double rate = e.totalRate();
+        if (rate > 0) all.observe("total_rate", rate);
+        if (e.gas() > 0) all.observe("gas_rate", e.gas());
+
+        if (e.gain() > 0) {
+            all.inc("ticks_gaining");
+            all.observe("gain", e.gain());
+        } else if (e.dose() > 0) {
+            // Same rule as tickRadiation: no gain, the delay runs first, then the dose decreases
+            all.inc(e.dose() < e.doseBefore() ? "ticks_decaying" : "ticks_holding");
+        }
+        if (e.dose() > 0) all.observe("dose", e.dose());
+        if (e.dose() >= e.maxDose()) all.inc("ticks_at_max_dose");
+
+        if (e.avoided() > 0) {
+            if (player) all.gauge("dose_avoided", avoidedPlayers += e.avoided());
+            else all.gauge("dose_avoided", avoidedMobs += e.avoided());
+        }
+    }
+
+    /**
+     * Follows an irradiation episode, from the first dose to the return to 0: its length, the time it took to
+     * recover after the last gain, and its peak. Emits {@code irradiation ended} at the end.
+     */
+    private static void trackIrradiation(LivingEntity entity, MetricSet all, @Nullable String label, int amp, Exposure e) {
+        UUID id = entity.getUUID();
+        long now = entity.level().getGameTime();
+        Irradiation irradiation = irradiations.get(id);
+
+        if (e.dose() > 0) {
+            if (irradiation == null) {
+                // A dose saved before the session (doseBefore > 0) counts from now: its start is unknown
+                irradiation = new Irradiation(now);
+                irradiations.put(id, irradiation);
+            }
+            if (e.gain() > 0) irradiation.lastGain = now;
+            irradiation.peakDose = Math.max(irradiation.peakDose, e.dose());
+            irradiation.peakLevel = Math.max(irradiation.peakLevel, amp + 1);
+            return;
+        }
+        if (irradiation == null) return;
+
+        irradiations.remove(id);
+        long ticks = now - irradiation.start;
+        long recovery = now - irradiation.lastGain;
+        all.observe("irradiation_ticks", ticks);
+        all.observe("recovery_ticks", recovery);
+        all.observe("peak_dose", irradiation.peakDose);
+
+        EventBuilder event = Telemetry.event(RadiationCategory.EXPOSURE, label != null ? TelemetryLevel.INFO : TelemetryLevel.DEBUG)
+                .atBlock("exposure", entity.level(), entity.blockPosition())
+                .msg("irradiation ended");
+        if (label != null) event.attr("entity", label);
+        event.attr("type", entity)
+                .attr("ticks", ticks)
+                .attr("recovery_ticks", recovery)
+                .attr("peak_dose", irradiation.peakDose)
+                // Display level: 0 = never had the effect (resistance 1, mutant), 1 = Radiation I...
+                .attr("peak_level", irradiation.peakLevel)
+                .emit();
+    }
+
+    /**
+     * A dose packet was added ({@code RadiationCapability.addDosePacket}: potion, yellowcake, {@code /effect},
+     * addons). Only called while the module is recorded.
+     *
+     * @param amount          packet before resistance
+     * @param afterResistance packet after resistance
+     * @param gained          dose actually added (resistance and {@code max_dose} applied)
+     * @param dose            accumulated dose after the packet
+     */
+    public static void onDosePacket(LivingEntity entity, double amount, double afterResistance, double gained, double dose) {
+        boolean player = entity instanceof Player;
+        MetricSet all = Telemetry.metrics(RadiationTelemetryModule.ID, player ? ALL_PLAYERS : ALL_MOBS);
+        all.inc("packets");
+        if (gained > 0) ContagionTelemetry.onOwnDose(entity);
+        all.observe("packet_dose", gained);
+        double avoided = amount - afterResistance;
+        if (avoided > 0) {
+            if (player) all.gauge("dose_avoided", avoidedPlayers += avoided);
+            else all.gauge("dose_avoided", avoidedMobs += avoided);
+        }
+
+        String label = labelFor(entity, player, dose > 0);
+        EventBuilder event = Telemetry.event(RadiationCategory.EXPOSURE, label != null ? TelemetryLevel.INFO : TelemetryLevel.DEBUG)
+                .atBlock("exposure", entity.level(), entity.blockPosition())
+                .msg("dose packet");
+        if (label != null) event.attr("entity", label);
+        event.attr("type", entity)
+                .attr("amount", amount)
+                .attr("gained", gained)
+                .attr("dose", dose)
+                .emit();
+    }
+
+    /** Adds the rate breakdown of a tick to an event, rates of 0 left out. */
+    static EventBuilder withRates(EventBuilder event, Exposure e) {
+        if (e.items() > 0) event.attr("items", e.items());
+        if (e.biome() > 0) event.attr("biome", e.biome());
+        if (e.gas() > 0) event.attr("gas", e.gas());
+        if (e.contact() > 0) event.attr("contact", e.contact());
+        if (e.entity() > 0) event.attr("entity_rate", e.entity()).attr("entity_cap", e.entityCap());
+        if (e.resistance() > 0) event.attr("resistance", e.resistance());
+        return event;
     }
 
     /**
@@ -180,7 +344,7 @@ public final class RadiationTelemetry {
                 .msg("protected entity irradiated");
         if (label != null) event.attr("entity", label);
         event.attr("type", entity)
-                // Display level: 1 = Radiation I...
+                // Display level: 0 = no effect, 1 = Radiation I...
                 .attr("level", amp + 1);
         withProtection(event, "", entity).emit();
     }
@@ -208,25 +372,26 @@ public final class RadiationTelemetry {
 
     /**
      * Label of an entity reached by a contagion, assigned now if it has none and the limit of its kind
-     * allows it: the contagion irradiates it at its next tick anyway.
+     * allows it: the contagion gives it a dose at its next tick anyway.
      *
      * @return the label, or {@code null} if the entity is only counted in the aggregated counters
      */
     @Nullable
     static String labelOf(LivingEntity entity) {
-        return labelFor(entity, entity instanceof Player, 0);
+        return labelFor(entity, entity instanceof Player, true);
     }
 
     /**
-     * Label of a tracked entity. An entity gets one the first time it is irradiated, as long as the
+     * Label of a tracked entity. An entity gets one the first time it has a dose, as long as the
      * limit of its kind is not reached; it then keeps it for the whole session.
      *
+     * @param assign {@code false} to only read an existing label
      * @return the label, or {@code null} if the entity is only counted in the aggregated counters
      */
     @Nullable
-    private static String labelFor(LivingEntity entity, boolean player, int amp) {
+    private static String labelFor(LivingEntity entity, boolean player, boolean assign) {
         String label = labels.get(entity.getUUID());
-        if (label != null || amp < 0) return label;
+        if (label != null || !assign) return label;
 
         int limit = player ? RadiationTelemetryModule.detailLimitPlayers() : RadiationTelemetryModule.detailLimitMobs();
         if ((player ? playerCount : mobCount) >= limit) {

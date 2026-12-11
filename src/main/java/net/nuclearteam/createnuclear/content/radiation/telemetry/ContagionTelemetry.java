@@ -1,9 +1,8 @@
 package net.nuclearteam.createnuclear.content.radiation.telemetry;
 
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
-import net.nuclearteam.createnuclear.CNEffects;
 import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
+import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
 import net.nuclearteam.createnuclear.foundation.telemetry.EventBuilder;
 import net.nuclearteam.createnuclear.foundation.telemetry.Telemetry;
 import net.nuclearteam.createnuclear.foundation.telemetry.api.Subject;
@@ -14,21 +13,36 @@ import javax.annotation.Nullable;
 import java.util.*;
 
 /**
- * Contagion side of the {@value RadiationTelemetryModule#ID} module, called by
- * {@code RadiationCapability.applyContactRate / applyEntityContagion} (each application) and by {@link RadiationTelemetry}
- * (each exposure tick).
+ * Contagion side of the {@value RadiationTelemetryModule#ID} module (accumulation model, task 2), called by
+ * {@code RadiationCapability.applyContactRate} and {@code applyEntityContagion} (each application) and by
+ * {@link RadiationTelemetry} (each exposure tick).
+ * <p>
+ * Two kinds of contagion, both <b>rates</b>:
  * <ul>
- *   <li>metrics ({@code contagion}): applications and episode starts per origin
- *       ({@code applied_<origin>}, {@code started_<origin>}); for entity contagion, {@code chained},
- *       {@code generation} and {@code max_generation}; the length of each episode ({@code episode_ticks});</li>
- *   <li>events ({@code contagion} category): {@code contagion started} and {@code contagion ended}, at INFO
- *       for tracked entities and at DEBUG otherwise. Refreshes of an active contagion are only counted:
- *       a campfire applies it every tick.</li>
+ *   <li><b>contact</b> (uranium fluid, campfire, fan, pipe leak): a rate held {@code CONTACT_HOLD_TICKS} after the
+ *       last call;</li>
+ *   <li><b>entity sources</b>: every entity with a dose emits once per emission window
+ *       ({@link EntityRadiationSource#EMISSION_INTERVAL} ticks), and the gain stops at the contagion cap
+ *       ({@code contagion_coefficient × dose of the carrier}).</li>
  * </ul>
- * Chain: an entity is "contagion only" when it would not be irradiated without its contagion (no item,
- * biome or gas dose). Contagion passed on by such an entity is {@code chained}, and its generation is the
- * carrier's + 1 (generation 1: carrier irradiated by its own sources; 0: block or fluid source).
- * A generation that keeps growing means the contagion sustains itself.
+ * Metrics ({@code contagion}):
+ * <ul>
+ *   <li>applications and episode starts per origin ({@code applied_<origin>}, {@code started_<origin>});</li>
+ *   <li>contribution of each entity source: {@code entity_rate} (rate received), {@code entity_distance},
+ *       {@code carrier_level} (display level, 1 = Radiation I), {@code carrier_strength};</li>
+ *   <li>cap: {@code ticks_entity_gaining} (the entity contagion adds dose), {@code ticks_entity_capped} (the cap cut
+ *       it, fully or partly);</li>
+ *   <li>chains: {@code generation} of each entity contagion, {@code chained} and {@code max_generation};</li>
+ *   <li>episodes: {@code episode_ticks}, {@code episode_dose} (dose gained from entities during the episode).</li>
+ * </ul>
+ * Episode: consecutive ticks during which the entity receives a contagion rate (contact or entity). Events
+ * ({@code contagion} category): {@code contagion started} and {@code contagion ended}, at INFO for tracked entities
+ * and at DEBUG otherwise. Applications during an episode are only counted: a campfire applies its rate every tick.
+ * <p>
+ * Generation: 0 for an entity irradiated by its own sources (items, biome, gas, contact, packet); an entity whose
+ * dose only rises through entity contagion takes the generation of its most irradiated carrier + 1. The contagion is
+ * {@code chained} when that carrier is itself generation 1 or more. With the cap, generation {@code n} stays below
+ * {@code coefficient^n × dose of the original carrier}: the generations should stop growing quickly.
  * <p>
  * State is memory only, reset with the module. Server thread only.
  */
@@ -36,79 +50,133 @@ public final class ContagionTelemetry {
     /** Aggregated contagion counters. */
     static final Subject CONTAGION = Subject.of("contagion");
 
+    /** Below this gap, a gain equals the uncapped entity gain (floating point noise). */
+    private static final double EPSILON = 1e-9;
+
     /** Metric names per origin, built once: no string concatenation on every application. */
     private static final String[] APPLIED = namesPerOrigin("applied_");
     private static final String[] STARTED = namesPerOrigin("started_");
 
-    /** Contagion episodes started during the session, by entity; memory only, never written. */
+    /** Contagion episodes in progress, by entity; memory only, never written. */
     private static final Map<UUID, Episode> episodes = new HashMap<>();
-    /** Entities irradiated by their contagion only, as of their last exposure tick. */
-    private static final Set<UUID> contagionOnly = new HashSet<>();
+    /** Generation of every entity with a dose (absent = 0); memory only, never written. */
+    private static final Map<UUID, Integer> generations = new HashMap<>();
+    /** Most irradiated carrier of the current emission window, by target: gives the target's generation. */
+    private static final Map<UUID, Candidate> candidates = new HashMap<>();
     private static int maxGeneration;
 
-    /** One contagion episode: from the first application to the tick the contagion runs out. */
+    /** One contagion episode: from the first contagion rate to the first tick without any. */
     private static final class Episode {
         final long start;
         ContagionOrigin origin;
-        int generation;
         int applications = 1;
+        double peakRate;
+        long ticksCapped;
+        double entityDose;
 
-        private Episode(long start, ContagionOrigin origin, int generation) {
+        private Episode(long start, ContagionOrigin origin, double rate) {
             this.start = start;
             this.origin = origin;
-            this.generation = generation;
+            this.peakRate = rate;
         }
     }
 
+    /** Carrier giving the generation of a target for one emission window. */
+    private record Candidate(long window, double carrierDose, int generation) {}
+
     private ContagionTelemetry() {}
 
-    /** Forgets every episode; called through {@link RadiationTelemetry#reset()}. */
+    /** Forgets every episode and chain; called through {@link RadiationTelemetry#reset()}. */
     static void reset() {
         episodes.clear();
-        contagionOnly.clear();
+        generations.clear();
+        candidates.clear();
         maxGeneration = 0;
     }
 
     /**
-     * A contagion is applied to an entity. Only called while the module is recorded, on the server,
-     * for entities that can be irradiated (the apply methods check it first).
+     * A contact rate is applied (uranium fluid, campfire, fan, pipe leak). Only called while the module is
+     * recorded, on the server, for entities that can be irradiated.
      *
-     * @param carrier       the irradiated entity passing it on, {@code null} for a block or fluid source
-     * @param dose          dose of the contagion
-     * @param durationTicks duration of the contagion
-     * @param active        {@code true} if the entity already had a contagion (refresh)
+     * @param rate contact rate
      */
-    public static void onContagion(LivingEntity target, @Nullable LivingEntity carrier, ContagionOrigin origin, double dose, int durationTicks, boolean active) {
+    public static void onContact(LivingEntity target, ContagionOrigin origin, double rate) {
+        Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION).inc(APPLIED[origin.ordinal()]);
+        if (!refresh(target, origin, rate)) {
+            startEpisode(target, origin, rate).emit();
+        }
+    }
+
+    /**
+     * An irradiated entity passes its contagion on (once per emission window and per carrier). Only called while
+     * the module is recorded, on the server, for entities that can be irradiated.
+     *
+     * @param rate        rate given at the target's distance, before the cap
+     * @param carrierDose accumulated dose of the carrier
+     * @param cap         contagion cap given by this carrier ({@code contagion_coefficient × carrierDose})
+     */
+    public static void onEntityContagion(LivingEntity target, LivingEntity carrier, double rate, double carrierDose, double cap) {
         MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION);
-        m.inc(APPLIED[origin.ordinal()]);
+        m.inc(APPLIED[ContagionOrigin.ENTITY.ordinal()]);
 
-        boolean chained = false;
-        int generation = 0;
-        if (carrier != null) {
-            chained = contagionOnly.contains(carrier.getUUID());
-            Episode carrierEpisode = episodes.get(carrier.getUUID());
-            // Unknown carrier generation (contagion started before the session): counted as 0
-            generation = chained ? (carrierEpisode != null ? carrierEpisode.generation : 0) + 1 : 1;
-            if (chained) m.inc("chained");
-            m.observe("generation", generation);
-            maxGeneration = Math.max(maxGeneration, generation);
-            m.gauge("max_generation", maxGeneration);
+        int level = EntityRadiationSource.level(carrierDose);
+        double distance = carrier.position().distanceTo(target.position());
+        m.observe("entity_rate", rate);
+        m.observe("entity_distance", distance);
+        m.observe("carrier_level", level);
+        m.observe("carrier_strength", EntityRadiationSource.strength(level));
+
+        // Unknown carrier generation (dose saved before the session): counted as 0
+        int carrierGeneration = generations.getOrDefault(carrier.getUUID(), 0);
+        int generation = carrierGeneration + 1;
+        boolean chained = carrierGeneration >= 1;
+        if (chained) m.inc("chained");
+        m.observe("generation", generation);
+        maxGeneration = Math.max(maxGeneration, generation);
+        m.gauge("max_generation", maxGeneration);
+
+        // The most irradiated carrier of the window sets the cap, so it also gives the generation
+        long window = Math.floorDiv(target.level().getGameTime(), EntityRadiationSource.EMISSION_INTERVAL);
+        Candidate candidate = candidates.get(target.getUUID());
+        if (candidate == null || candidate.window() != window || carrierDose > candidate.carrierDose()) {
+            candidates.put(target.getUUID(), new Candidate(window, carrierDose, generation));
         }
 
-        UUID id = target.getUUID();
-        Episode episode = episodes.get(id);
-        if (active) {
-            // Refresh: counted only. An episode started before the session stays unknown.
-            if (episode != null) {
-                episode.origin = origin;
-                episode.generation = generation;
-                episode.applications++;
-            }
-            return;
-        }
+        if (refresh(target, ContagionOrigin.ENTITY, rate)) return;
 
-        episodes.put(id, new Episode(target.level().getGameTime(), origin, generation));
-        m.inc(STARTED[origin.ordinal()]);
+        EventBuilder event = startEpisode(target, ContagionOrigin.ENTITY, rate);
+        String carrierLabel = RadiationTelemetry.labelOf(carrier);
+        if (carrierLabel != null) event.attr("carrier", carrierLabel);
+        event.attr("carrier_type", carrier)
+                // Display level: 1 = Radiation I...
+                .attr("carrier_level", level)
+                .attr("carrier_dose", carrierDose)
+                .attr("distance", distance)
+                .attr("cap", cap)
+                .attr("chained", chained)
+                .attr("generation", generation);
+        RadiationTelemetry.withProtection(event, "carrier_", carrier);
+        event.emit();
+    }
+
+    /**
+     * Counts an application during an episode in progress.
+     *
+     * @return {@code false} if the entity has no episode in progress: a new one must be started
+     */
+    private static boolean refresh(LivingEntity target, ContagionOrigin origin, double rate) {
+        Episode episode = episodes.get(target.getUUID());
+        if (episode == null) return false;
+        episode.origin = origin;
+        episode.applications++;
+        episode.peakRate = Math.max(episode.peakRate, rate);
+        return true;
+    }
+
+    /** Starts an episode and returns its {@code contagion started} event, to be completed and emitted. */
+    private static EventBuilder startEpisode(LivingEntity target, ContagionOrigin origin, double rate) {
+        episodes.put(target.getUUID(), new Episode(target.level().getGameTime(), origin, rate));
+        Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION).inc(STARTED[origin.ordinal()]);
 
         String label = RadiationTelemetry.labelOf(target);
         EventBuilder event = Telemetry.event(RadiationCategory.CONTAGION, label != null ? TelemetryLevel.INFO : TelemetryLevel.DEBUG)
@@ -117,44 +185,39 @@ public final class ContagionTelemetry {
         if (label != null) event.attr("entity", label);
         event.attr("type", target) // reduced to <player> or the type id by the PrivacyFilter
                 .attr("origin", origin.id())
-                .attr("dose", dose)
-                .attr("duration_ticks", durationTicks);
+                .attr("rate", rate);
         RadiationTelemetry.withProtection(event, "", target);
-        if (carrier != null) {
-            String carrierLabel = RadiationTelemetry.labelOf(carrier);
-            if (carrierLabel != null) event.attr("carrier", carrierLabel);
-            MobEffectInstance effect = carrier.getEffect(CNEffects.RADIATION);
-            event.attr("carrier_type", carrier)
-                    // Display level: 0 = no effect, 1 = Radiation I...
-                    .attr("carrier_level", effect != null ? effect.getAmplifier() + 1 : 0)
-                    .attr("chained", chained)
-                    .attr("generation", generation);
-            RadiationTelemetry.withProtection(event, "carrier_", carrier);
-        }
-        event.emit();
+        return event;
     }
 
     /**
-     * After each exposure tick of an irradiated entity: updates its "contagion only" state and closes
-     * its episode when the contagion has run out.
+     * After each exposure tick: generation of the entity, time spent at the contagion cap, and end of the episode
+     * when no contagion rate is received any more.
      *
      * @param label label of the entity, {@code null} if it is not tracked individually
      */
-    static void afterExposure(LivingEntity entity, RadiationTelemetry.Dose dose, @Nullable String label) {
+    static void afterExposure(LivingEntity entity, RadiationTelemetry.Exposure e, @Nullable String label) {
         UUID id = entity.getUUID();
-        if (dose.contagion() > 0) {
-            // Any own dose above 0 gives at least Radiation I (resistance is below 1 for irradiable entities)
-            if (dose.items() + dose.biome() + dose.gas() > 0) contagionOnly.remove(id);
-            else contagionOnly.add(id);
+        updateGeneration(id, e);
+
+        MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION);
+        if (e.entity() > 0) {
+            if (e.entityGain() > EPSILON) m.inc("ticks_entity_gaining");
+            if (e.entityCapped()) m.inc("ticks_entity_capped");
+        }
+
+        Episode episode = episodes.get(id);
+        if (episode == null) return;
+        if (e.contact() > 0 || e.entity() > 0) {
+            if (e.entityCapped()) episode.ticksCapped++;
+            episode.entityDose += e.entityGain();
             return;
         }
 
-        contagionOnly.remove(id);
-        Episode episode = episodes.remove(id);
-        if (episode == null) return;
-
+        episodes.remove(id);
         long ticks = entity.level().getGameTime() - episode.start;
-        Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION).observe("episode_ticks", ticks);
+        m.observe("episode_ticks", ticks);
+        m.observe("episode_dose", episode.entityDose);
 
         EventBuilder event = Telemetry.event(RadiationCategory.CONTAGION, label != null ? TelemetryLevel.INFO : TelemetryLevel.DEBUG)
                 .atBlock("contagion", entity.level(), entity.blockPosition())
@@ -164,8 +227,35 @@ public final class ContagionTelemetry {
                 .attr("ticks", ticks)
                 .attr("applications", episode.applications)
                 .attr("last_origin", episode.origin.id())
-                .attr("generation", episode.generation)
+                .attr("peak_rate", episode.peakRate)
+                .attr("ticks_capped", episode.ticksCapped)
+                .attr("entity_dose", episode.entityDose)
+                .attr("dose", e.dose())
+                .attr("generation", generations.getOrDefault(id, 0))
                 .emit();
+    }
+
+    /**
+     * Generation 0 as soon as the entity gains from its own sources; the carrier's generation + 1 when its dose
+     * only rises through entity contagion; unchanged otherwise (decay, cap reached). Forgotten at dose 0.
+     */
+    private static void updateGeneration(UUID id, RadiationTelemetry.Exposure e) {
+        if (e.dose() <= 0) {
+            generations.remove(id);
+            candidates.remove(id);
+            return;
+        }
+        if (e.gain() - e.entityGain() > EPSILON) {
+            generations.remove(id);
+        } else if (e.entityGain() > EPSILON) {
+            Candidate candidate = candidates.get(id);
+            if (candidate != null) generations.put(id, candidate.generation());
+        }
+    }
+
+    /** The entity gained dose outside the radiation tick (dose packet): its own source, generation 0. */
+    static void onOwnDose(LivingEntity entity) {
+        generations.remove(entity.getUUID());
     }
 
     /** @return one metric name per origin ({@code prefix + id}), indexed by ordinal */

@@ -15,7 +15,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 |---|---|---|
 | 1. Dose selon la distance (gaz) | **Fait** | Courbe remplacée à la tâche 2 |
 | 2. Effet Irradié : accumulation et contagion | **Parties 1, 2 et 3 faites** : courbe sigmoïde, débits, dose accumulée, rémanence, paquets de dose, nouvelle résistance, entités sources avec plafond de contagion, mutants adaptés | Tester l'équilibrage en jeu ; murs avec la tâche 4 |
-| 3. Équilibrage | **Télémétrie étapes 1 à 4 faites**, 2 bugs corrigés | Étape 5 (conséquences), adaptation à la tâche 2, réglages et config |
+| 3. Équilibrage | **Télémétrie étapes 1 à 4 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion), 2 bugs corrigés | Étape 5 (conséquences), réglages et config |
 | 4. Blocage par les blocs | Modèle décidé (soustractif, zone recalculée, valeur de base), pas commencé. **Confiée à un autre dev** | Trancher le « meilleur chemin » ; data map et valeurs de départ ; nécessaire aux murs des entités sources |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | Pas commencé | Après la tâche 2 |
 | 6. Affichage et commandes | Particules de debug provisoires seulement | — |
@@ -155,7 +155,7 @@ Avec `x = d / R` (0 à la source, 1 en bordure), `plancher` = valeur en bordure,
   - Le Geiger additionne encore des doses instantanées (gaz, biome, items) : elles sont ramenées sur la même échelle par `toExposurePercent` (dose / (15 × 2,5)). Effet de bord : le biome `Irradiated Land` (25) se lit maintenant ~67 % au lieu de ~42 % (palier haut). Provisoire, comme `TEMP_DOSE_PER_RATE`.
 - [x] Mettre à jour `/cn radiationGas [pos]` et `/cn radiationGas profile <force>` : concentration, proximité, débit, et temps nécessaire pour atteindre chaque palier, par distance.
   - Fait : proximité, débit, exposition, gain par seconde et temps pour atteindre Radiation II / III / IV par distance (`profile`) ; débit, exposition, dose accumulée, délai avant la redescente et résistance du joueur (`/cn radiationGas`).
-- [ ] Mettre à jour la télémétrie du gaz et de l'exposition (répartition de la dose → répartition du débit, dose accumulée).
+- [x] Mettre à jour la télémétrie du gaz et de l'exposition (répartition de la dose → répartition du débit, dose accumulée). Voir tâche 3, « Adapter la télémétrie à la tâche 2 ».
   - Fait (minimum pour garder la télémétrie juste) : `Dose` contient les débits et `total` la dose accumulée ; métrique `gas_dose` renommée `gas_rate`. **Reste** (tâche 3) : gain, redescente, temps passé au plafond de contagion.
 
 #### Accumulation dans le temps
@@ -243,10 +243,18 @@ Fait :
 
 Reste à faire :
 
-- [ ] **Adapter la télémétrie à la tâche 2** : dose accumulée et débit au lieu de la dose instantanée ; pour la contagion, suivre la contribution de chaque entité source (force, distance, niveau du porteur), la longueur des chaînes et le nombre de ticks passés au plafond de contagion, à la place des épisodes dose/durée.
+- [x] **Adapter la télémétrie à la tâche 2** (11/12/2026) :
+  - `RadiationTelemetry.Dose` remplacé par `Exposure` : débits séparés (items, biome, gaz, contact, entités), plafond de contagion, résistance, gain réellement ajouté (dont la part venue des entités), dose avant et après le tick, délai de rémanence. Une entité est suivie dès qu'elle a une dose, même sans effet (résistance 1, mutant).
+  - Agrégés (`all_players`, `all_mobs`) : `ticks_dose_no_effect` ; phase de la dose `ticks_gaining` / `ticks_holding` (rémanence) / `ticks_decaying`, `ticks_at_max_dose` ; répartitions `total_rate`, `gas_rate`, `gain`, `dose` ; `dose_avoided` (dose évitée par la résistance depuis le début de la session, paquets compris).
+  - **Épisodes d'irradiation** (dose de 0 à 0) : événement `irradiation ended` et métriques `irradiation_ticks`, `recovery_ticks` (de la dernière hausse à 0), `peak_dose`. Mesure directe du temps de récupération à régler.
+  - **Paquets de dose** : événement `dose packet` (quantité, dose ajoutée, dose finale), métriques `packets`, `packet_dose`.
+  - Contagion : un épisode = ticks consécutifs avec un débit de contact ou d'entité (au lieu de dose/durée). `contagion started` donne le débit, et pour une entité : porteur, niveau, dose, distance, plafond, génération. `contagion ended` donne la durée, le débit max, `ticks_capped`, la dose reçue des entités.
+  - Contribution de chaque entité source : `entity_rate`, `entity_distance`, `carrier_level`, `carrier_strength`. Plafond : `ticks_entity_gaining`, `ticks_entity_capped`.
+  - **Chaînes** redéfinies : génération 0 dès qu'une entité gagne de la dose par ses propres sources (items, biome, gaz, contact, paquet) ; une entité dont la dose ne monte que par contagion prend la génération de son porteur le plus irradié (celui qui fixe le plafond) + 1. Le plafond doit borner `max_generation`.
+  - La télémétrie du gaz n'a pas changé : la concentration est déjà le débit (`max_concentration` = débit maximal).
 - [ ] **Étape 5 – Conséquences** : dégâts de radiation, morts par radiation, dose évitée grâce à la résistance.
   - Morts par radiation par type d'entité : confirme ou non l'hypothèse des chauves-souris (constat ci-dessous).
-  - Fermer l'épisode de contagion à la mort ou au déchargement de l'entité (`contagion ended`, raison `death` / `removed`) : aujourd'hui il reste ouvert dans la mémoire de la session. Devient caduc si les épisodes disparaissent avec la refonte de la contagion.
+  - Fermer les épisodes de contagion et d'irradiation à la mort ou au déchargement de l'entité (`contagion ended` / `irradiation ended`, raison `death` / `removed`) : aujourd'hui ils restent ouverts dans la mémoire de la session (les épisodes existent toujours après l'adaptation à la tâche 2).
 - [ ] **Étape 6 – Notes de réglage** : ce qui reste en constante (`GasTuning`) et ce qui passe en config serveur.
 - [ ] **Régler** à partir des mesures : courbe sigmoïde (taille de zone, raideur, centre, plancher), vitesse de gain, débits (items, biome, contacts), paquets de dose, rémanence et perte par tick, coefficient et rayon des entités sources, valeurs de blocage des blocs (et valeur de base), vitesse d'expansion du gaz.
 - [ ] **Exposer en config** `CRadiation` ce qui doit être réglable par les admins de serveur.

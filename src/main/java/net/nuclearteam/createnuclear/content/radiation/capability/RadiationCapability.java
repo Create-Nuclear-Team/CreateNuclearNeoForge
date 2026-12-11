@@ -211,10 +211,7 @@ public class RadiationCapability {
 
         RadiationCapability cap = target.getData(CNAttachmentTypes.RADIATION);
         boolean active = cap.contactTicks > 0;
-        // Telemetry: read before overwriting, to tell a new contact from a refresh
-        if (RadiationTelemetry.isRecording()) {
-            ContagionTelemetry.onContagion(target, null, origin, rate, CONTACT_HOLD_TICKS, active);
-        }
+        if (RadiationTelemetry.isRecording()) ContagionTelemetry.onContact(target, origin, rate);
         cap.contactRate = active ? Math.max(cap.contactRate, rate) : rate;
         cap.contactTicks = CONTACT_HOLD_TICKS;
     }
@@ -241,10 +238,7 @@ public class RadiationCapability {
 
         RadiationCapability data = target.getData(CNAttachmentTypes.RADIATION);
         data.rollEntityWindow(target.level().getGameTime());
-        boolean active = data.getEntityRate() > 0;
-        if (RadiationTelemetry.isRecording()) {
-            ContagionTelemetry.onContagion(target, carrier, ContagionOrigin.ENTITY, rate, EntityRadiationSource.EMISSION_INTERVAL * 2, active);
-        }
+        if (RadiationTelemetry.isRecording()) ContagionTelemetry.onEntityContagion(target, carrier, rate, carrierDose, cap);
         data.pendingEntityRate = CNConfigs.server().radiation.gasOverlapMode.get().combine(data.pendingEntityRate, rate);
         data.pendingEntityCap = Math.max(data.pendingEntityCap, cap);
     }
@@ -260,8 +254,10 @@ public class RadiationCapability {
         RadiationCapability cap = target.getData(CNAttachmentTypes.RADIATION);
         double gained = amount * (1.0 - getRadiationResistance(target));
         if (gained <= 0) return;
+        double before = cap.dose;
         cap.setDose(Math.min(cap.dose + gained, maxDose()));
         cap.decayDelay = decayDelayTicks();
+        if (RadiationTelemetry.isRecording()) RadiationTelemetry.onDosePacket(target, amount, gained, cap.dose - before, cap.dose);
     }
 
     /**
@@ -369,6 +365,7 @@ public class RadiationCapability {
 
         // max_dose may have been lowered in the config since the dose was saved
         if (cap.dose > maxDose()) cap.setDose(maxDose());
+        double doseBefore = cap.dose;
 
         if (total > 0) {
             cap.setDose(Math.min(cap.dose + total, maxDose()));
@@ -393,8 +390,14 @@ public class RadiationCapability {
         if (RadiationTelemetry.isRecording()) {
             MobEffectInstance current = entity.getEffect(CNEffects.RADIATION);
             int previousAmp = current != null ? current.getAmplifier() : -1;
-            RadiationTelemetry.onExposure(entity, previousAmp, amp,
-                new RadiationTelemetry.Dose(itemRate, biomeRate, contactRate + entityRate, gasRate, resistance, cap.dose));
+            double uncappedEntityGain = entityRate * gainPerRate;
+            // Gain actually added: max_dose may cut it
+            double added = Math.max(0, cap.dose - doseBefore);
+            double avoided = (itemRate + biomeRate + gasRate + contactRate + entityRate) * config.gainSpeed.get() / 20.0 * resistance;
+            RadiationTelemetry.onExposure(entity, previousAmp, amp, new RadiationTelemetry.Exposure(
+                itemRate, biomeRate, gasRate, contactRate, entityRate, entityCap, resistance,
+                added, Math.min(entityGain, added), entityGain < uncappedEntityGain - 1e-9, avoided,
+                doseBefore, cap.dose, maxDose(), cap.decayDelay));
         }
 
         applyEffects(entity, amp);

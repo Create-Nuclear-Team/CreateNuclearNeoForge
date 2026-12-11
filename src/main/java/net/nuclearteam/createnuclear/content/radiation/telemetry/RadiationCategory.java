@@ -13,12 +13,12 @@ import java.util.Locale;
  * Ids never change once published (players' configs would no longer match).
  */
 public enum RadiationCategory implements TelemetryCategory {
-    /** Radiation level changes on entities, with the dose breakdown. Never a player's name or UUID. */
-    EXPOSURE(TelemetryLevel.INFO, "Radiation level changes on entities, with the dose breakdown (never player names)."),
+    /** Radiation level changes, end of irradiations and dose packets, with the accumulated dose and the rates. Never a player's name or UUID. */
+    EXPOSURE(TelemetryLevel.INFO, "Radiation level changes, end of irradiations and dose packets, with the accumulated dose and the rates (never player names)."),
     /** Gas sources added, removed or changed; cloud details at DEBUG. */
     GAS(TelemetryLevel.INFO, "Gas sources added, removed or changed; cloud details (DEBUG)."),
-    /** Contagion episodes started and ended (origin, carrier, chain); refreshes are only counted. */
-    CONTAGION(TelemetryLevel.INFO, "Contagion episodes started and ended (origin, carrier, chain); refreshes are only counted.");
+    /** Contagion episodes started and ended (origin, carrier, cap, chain); applications during an episode are only counted. */
+    CONTAGION(TelemetryLevel.INFO, "Contagion episodes started and ended (origin, carrier, cap, chain); applications during an episode are only counted.");
 
     private final TelemetryLevel defaultLevel;
     private final String description;
