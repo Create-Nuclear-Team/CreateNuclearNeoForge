@@ -3,16 +3,21 @@ package net.nuclearteam.createnuclear.content.radiation.gas;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent;
 import net.nuclearteam.createnuclear.CreateNuclear;
 import net.nuclearteam.createnuclear.content.radiation.telemetry.GasTelemetry;
 import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTelemetry;
@@ -132,6 +137,30 @@ public class RadiationGasManager extends SavedData {
     }
 
     /**
+     * Called by {@code ServerLevelMixin} on every block change of the level (players, pistons, fluids,
+     * explosions, contraptions). Ignored when the blocking value does not change (crop growing,
+     * furnace lit, redstone): only the stable clouds next to the block search again.
+     */
+    public static void onBlockStateChange(ServerLevel level, BlockPos pos, BlockState oldState, BlockState newState) {
+        if (RadiationCloud.blockingOf(oldState) == RadiationCloud.blockingOf(newState)) return;
+        for (RadiationCloud cloud : get(level).clouds.values()) cloud.onBlockChanged(pos);
+    }
+
+    /** A chunk was loaded: the stable clouds around it search again (their blocks were skipped while unloaded). */
+    @SubscribeEvent
+    public static void onChunkLoad(ChunkEvent.Load event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        ChunkPos chunk = event.getChunk().getPos();
+        for (RadiationCloud cloud : get(level).clouds.values()) cloud.onChunkLoaded(chunk);
+    }
+
+    /** Blocking values reloaded ({@code /reload}, datapack): every cloud searches again. */
+    @SubscribeEvent
+    public static void onDataMapsUpdated(DataMapsUpdatedEvent event) {
+        if (event.getRegistryKey().equals(Registries.BLOCK)) RadiationCloud.invalidateAll();
+    }
+
+    /**
      * Advances all clouds and rebuilds the concentration map.
      * Marks the manager for saving if a source was removed or if a progress changed.
      */
@@ -174,7 +203,7 @@ public class RadiationGasManager extends SavedData {
                 continue;
             }
 
-            // Timed alone: cost of the BFS + merge of this cloud
+            // Timed alone: cost of the search + merge of this cloud
             long cloudStart = recording ? System.nanoTime() : 0L;
             int reachBefore = cloud.getReach();
             // mergeDouble: absent block => takes the value; already present => mode.combine(old, new)

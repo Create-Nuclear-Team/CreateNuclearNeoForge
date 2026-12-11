@@ -2,21 +2,26 @@ package net.nuclearteam.createnuclear.content.radiation.gas;
 
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
+import net.nuclearteam.createnuclear.content.radiation.RadiationBlocking;
 
-import java.util.ArrayDeque;
+import java.util.PriorityQueue;
 
 /**
  * Radioactive gas cloud emitted by a source.
  * <p>
- * The gas spreads through the air with a breadth-first search (BFS) from the source, up to a range
- * that depends on the strength. The concentration of each block only depends on its effective
- * distance to the source (straight-line distance + detour forced by walls): the closer, the higher.
- * In open air, the cloud is spherical.
+ * The gas spreads from the source with a Dijkstra search, up to a range that depends on the strength.
+ * Each block removes its {@link RadiationBlocking} value from the strength going through it: the search
+ * keeps, for each block, the path with the lowest cumulative blocking (fewest steps on a tie), and does
+ * not enter a block once nothing is left behind it. The concentration of a block depends on the
+ * remaining strength and on its effective distance to the source (straight-line distance + detour of
+ * that path): the closer, the higher. In open air, the cloud is spherical and the search is a plain BFS.
  * <p>
  * The concentration is a decimal value with no cap (the "sum" mode can exceed 15);
  * it is only clamped to 1..15 for display ({@link RadiationGasBlock#displayLevel}).
@@ -24,7 +29,7 @@ import java.util.ArrayDeque;
 public class RadiationCloud {
     // Balancing values (range, proximity curve): see GasTuning
     private static final int EXPANSION_PER_UPDATE = 1;   // leak speed: blocks of distance gained per update (20 ticks)
-    private static final int MAX_CELLS = 32768;           // safety cap: max blocks visited by the BFS (sphere of radius 15 ≈ 17,000)
+    private static final int MAX_CELLS = 32768;           // safety cap: max blocks visited by the search (sphere of radius 15 ≈ 17,000)
 
     // NBT keys of a saved source (see RadiationGasManager)
     private static final String TAG_POS = "pos";
@@ -48,7 +53,7 @@ public class RadiationCloud {
         FULL,
         /** Walls stopped the gas before the reach: closed area. */
         ENCLOSED,
-        /** The BFS hit {@link #MAX_CELLS}: the cloud is truncated (balancing or cap to review). */
+        /** The search hit {@link #MAX_CELLS}: the cloud is truncated (balancing or cap to review). */
         CAPPED,
         /** Chunk of the source unloaded: not simulated, progress kept (set by the manager). */
         PAUSED
@@ -57,6 +62,15 @@ public class RadiationCloud {
     // Telemetry only, not saved (see Status)
     private Status status = Status.GROWING;
     private int lastCells; // blocks with gas after the last update
+
+    // Cache (task 4): result of the last search, reused while the cloud is stable (FULL or ENCLOSED).
+    // Never saved: a loaded cloud always runs its first search.
+    private Long2DoubleOpenHashMap cached; // null = search again on the next update
+    private LongSet visited;              // blocks reached by the cached search, to detect a change that matters
+    private int cachedGeneration;         // value of blockingGeneration when cached
+
+    /** Incremented when the blocking values are reloaded: every cache built before is outdated. */
+    private static int blockingGeneration;
 
     /**
      * New cloud with strength 0 (does not emit until {@link #setStrength} is called).
@@ -73,6 +87,8 @@ public class RadiationCloud {
     public int getStrength() { return strength; }
 
     /**
+     * Drops the cache when the strength changes.
+     *
      * @param strength new strength, clamped to 0 at least
      * @return true if the strength changed (the manager must then be saved)
      */
@@ -80,6 +96,7 @@ public class RadiationCloud {
         int clamped = Math.max(0, strength);
         if (clamped == this.strength) return false;
         this.strength = clamped;
+        invalidate(); // new range and new remaining strength everywhere
         return true;
     }
 
@@ -95,6 +112,48 @@ public class RadiationCloud {
     public void pause() { status = Status.PAUSED; }
 
     /**
+     * A block changed in the level: drops the cache if the search reached this block, or a block next to it
+     * (a wall broken or placed at the edge of the cloud). Blocks not next to the cloud cannot change the search.
+     */
+    public void onBlockChanged(BlockPos pos) {
+        if (visited == null) return;
+        long key = pos.asLong();
+        if (visited.contains(key)) {
+            invalidate();
+            return;
+        }
+        for (Direction dir : Direction.values()) {
+            if (visited.contains(BlockPos.offset(key, dir))) {
+                invalidate();
+                return;
+            }
+        }
+    }
+
+    /**
+     * A chunk was loaded: drops the cache if the chunk is within range (the search skipped its blocks
+     * while it was unloaded, see {@code level.isLoaded} in visit). Also covers the chunk of the source,
+     * whose cloud was {@link Status#PAUSED}.
+     */
+    public void onChunkLoaded(ChunkPos chunk) {
+        if (visited == null) return;
+        int r = getRange() + 1;
+        if (chunk.getMaxBlockX() >= origin.getX() - r && chunk.getMinBlockX() <= origin.getX() + r && chunk.getMaxBlockZ() >= origin.getZ() - r && chunk.getMinBlockZ() <= origin.getZ() + r)
+            invalidate();
+    }
+
+    /** Forgets the cached search: the next update searches again. */
+    private void invalidate() {
+        cached = null;
+        visited = null;
+    }
+
+    /** Blocking values reloaded (datapack, {@code /reload}): every cloud searches again on its next update. */
+    public static void invalidateAll() {
+        blockingGeneration++;
+    }
+
+    /**
      * Range (in blocks of effective distance) of a source with this strength.
      * Static: usable without a cloud or a level (the {@code profile} command).
      */
@@ -108,53 +167,64 @@ public class RadiationCloud {
     }
 
     /**
-     * Advances the cloud by one step and recomputes its concentration.
+     * Advances the cloud by one step and recomputes its concentration, or returns the cached result
+     * while the cloud is stable and nothing changed around it (see {@link #onBlockChanged}).
+     * The returned map must not be modified: it may be the cache.
      *
      * @return position (long) -> decimal concentration, no cap
      */
     public Long2DoubleOpenHashMap update(ServerLevel level) {
-        Long2DoubleOpenHashMap result = new Long2DoubleOpenHashMap();
         int range = getRange();
         if (range <= 0) {
             // Source turned off: restart from zero, it will leak progressively again if turned back on
             reach = 0;
             status = Status.OFF;
             lastCells = 0;
-            return result;
+            return new Long2DoubleOpenHashMap();
         }
+
+        // Stable cloud whose blocks did not change: the search would give the same result
+        // (reach and status stay as they were)
+        if (cached != null && cachedGeneration == blockingGeneration) return cached;
+
+        Long2DoubleOpenHashMap result = new Long2DoubleOpenHashMap();
 
         // Progressive expansion: the gas gains EXPANSION_PER_UPDATE blocks per update, without exceeding the range
         // (if the strength drops, reach is immediately brought back to the new range)
         reach = Math.min(reach + EXPANSION_PER_UPDATE, range);
 
-        // BFS: nearest first => the area around the source is filled first.
-        // distances: position (long) -> number of steps from the source (6 directions).
-        // Steps are used to measure the detour forced by walls; the distance used for the range and the
-        // concentration is the effective distance (see effectiveDistance): spherical cloud in open air.
-        Long2IntOpenHashMap distances = new Long2IntOpenHashMap();
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        // Dijkstra: lowest cumulative blocking first, then fewest steps (see Cell).
+        // blocked: position (long) -> cumulative blocking of the best path (block itself included).
+        // steps: position (long) -> number of steps of that path (6 directions), used to measure the detour
+        // (see effectiveDistance): spherical cloud in open air, where every blocking is 0 (plain BFS order).
+        Long2DoubleOpenHashMap blocked = new Long2DoubleOpenHashMap();
+        Long2IntOpenHashMap steps = new Long2IntOpenHashMap();
+        PriorityQueue<Cell> queue = new PriorityQueue<>();
         // Starting points: the 6 neighbours of the source, at distance 1
         for (Direction dir : Direction.values())
-            visit(level, origin.relative(dir), 1, distances, queue);
+            visit(level, origin.relative(dir), 0, 1, blocked, steps, queue);
 
         double farthest = 0; // largest effective distance actually reached (walls included)
         while (!queue.isEmpty()) {
-            BlockPos pos = queue.poll();
-            int steps = distances.get(pos.asLong());
-            double dist = effectiveDistance(pos, steps);
-            // Steps come out in increasing order, effective distances do not: explicit max
+            Cell cell = queue.poll();
+            // Outdated entry: a better path reached this block after it was queued
+            if (cell.blocked() != blocked.get(cell.pos()) || cell.steps() != steps.get(cell.pos())) continue;
+            BlockPos pos = BlockPos.of(cell.pos());
+            double dist = effectiveDistance(pos, cell.steps());
+            // Cells do not come out by increasing effective distance: explicit max
             farthest = Math.max(farthest, dist);
-            // Keep the block but do not expand beyond reach (nor beyond the safety cap).
+            // Keep the block but do not expand beyond reach, beyond the range of the strength left
+            // (nothing would be received there), nor beyond the safety cap.
             // This covers the whole sphere: on a "staircase" path towards a point, every intermediate
             // block is closer to the source than that point.
-            if (dist >= reach || distances.size() >= MAX_CELLS) continue;
+            if (dist >= reach || dist >= remainingRange(strength - cell.blocked()) || steps.size() >= MAX_CELLS) continue;
             for (Direction dir : Direction.values()) {
-                visit(level, pos.relative(dir), steps + 1, distances, queue);
+                visit(level, pos.relative(dir), cell.blocked(), cell.steps() + 1, blocked, steps, queue);
             }
         }
 
         // Status computed before reach is clamped below: "enclosed" compares with the reach aimed at
-        boolean capped = distances.size() >= MAX_CELLS;
+        boolean capped = steps.size() >= MAX_CELLS;
         boolean enclosed = farthest < reach;
         status = capped ? Status.CAPPED : enclosed ? Status.ENCLOSED : reach >= range ? Status.FULL : Status.GROWING;
 
@@ -162,26 +232,56 @@ public class RadiationCloud {
         // if a wall breaks later, the leak resumes progressively instead of appearing all at once.
         if (enclosed) reach = (int) Math.ceil(farthest);
 
-        // Concentration of each reached block, based on its effective distance to the source
-        distances.long2IntEntrySet().fastForEach(e -> {
-            double dist = effectiveDistance(BlockPos.of(e.getLongKey()), e.getIntValue());
-            double c = concentrationAt(strength, dist, range);
-            if (c > 0) result.put(e.getLongKey(), c); // beyond range, proximity = 0 => discarded
+        // Concentration of each reached block, from the strength left and its effective distance to the source
+        blocked.long2DoubleEntrySet().fastForEach(e -> {
+            long key = e.getLongKey();
+            double dist = effectiveDistance(BlockPos.of(key), steps.get(key));
+            double c = concentrationBehind(strength - e.getDoubleValue(), dist);
+            if (c > 0) result.put(key, c); // beyond the remaining range, proximity = 0 => discarded
         });
         lastCells = result.size();
+
+        // Stable cloud (final size, or closed by walls): keep the result until a block changes nearby.
+        // ENCLOSED is stable too: reach was clamped to the farthest block, the next search finds the same blocks.
+        boolean stable = status == Status.FULL || status == Status.ENCLOSED;
+        cached = stable ? result : null;
+        visited = stable ? blocked.keySet() : null;
+        cachedGeneration = blockingGeneration;
 
         return result;
     }
 
     /**
+     * Range (in blocks of effective distance) of the strength left behind walls: {@code R'} of the task plan.
+     * Equals {@link #rangeFor(int)} when nothing was blocked.
+     */
+    public static double remainingRange(double remaining) {
+        return Math.ceil(remaining * GasTuning.ACTIVE.rangePerStrength);
+    }
+
+    /**
+     * Concentration behind walls: the strength left after the blocking acts as a weaker source,
+     * with a range recomputed from it ({@link #remainingRange}). With nothing blocked, same value as
+     * {@link #concentrationAt}: open air is unchanged.
+     *
+     * @param remaining strength of the source minus the cumulative blocking of the path
+     * @param distance  effective (decimal) distance between the block and the source
+     * @return concentration, 0 if nothing is left or beyond the remaining range
+     */
+    public static double concentrationBehind(double remaining, double distance) {
+        if (remaining <= 0) return 0;
+        return remaining * GasTuning.ACTIVE.proximity.at(distance, remainingRange(remaining));
+    }
+
+    /**
      * Effective distance from a block to the source: straight-line distance, plus the detour forced by walls.
      * <p>
-     * The BFS (6 directions) counts steps; in open air, the shortest path is exactly the Manhattan distance,
+     * The search (6 directions) counts steps; in open air, the shortest path is exactly the Manhattan distance,
      * the detour is 0 and only the Euclidean distance remains: the cloud is spherical.
-     * Behind a wall, the steps exceed the Manhattan distance: the excess (going around) is added.
-     * An approximation (not a true 3D shortest path), but without the cost of a 26-neighbour Dijkstra.
+     * When the kept path goes around a wall, its steps exceed the Manhattan distance: the excess is added.
+     * An approximation (not a true 3D shortest path), but without the cost of a 26-neighbour search.
      *
-     * @param steps number of BFS steps between the source and this block (always ≥ Manhattan distance)
+     * @param steps number of steps of the path kept by the search (always ≥ Manhattan distance)
      */
     private double effectiveDistance(BlockPos pos, int steps) {
         int dx = Math.abs(pos.getX() - origin.getX());
@@ -211,19 +311,30 @@ public class RadiationCloud {
     }
 
     /**
-     * Adds a block to the BFS if it lets the gas through and has not been visited yet.
+     * Offers a path to a block: kept if something is left behind the block and the path is better than
+     * the one already known (lower cumulative blocking, or as low with fewer steps).
      *
-     * @param d distance (in steps) between this block and the source
+     * @param blockedBefore cumulative blocking of the path up to the previous block
+     * @param d             distance (in steps) between this block and the source
      */
-    private static void visit(ServerLevel level, BlockPos pos, int d, Long2IntOpenHashMap distances, ArrayDeque<BlockPos> queue) {
+    private void visit(ServerLevel level, BlockPos pos, double blockedBefore, int d, Long2DoubleOpenHashMap blocked, Long2IntOpenHashMap steps, PriorityQueue<Cell> queue) {
         long key = pos.asLong();
-        if (distances.containsKey(key)) return;
+        if (pos.equals(origin)) return;                   // the source itself
         if (!level.isLoaded(pos)) return;                 // also handles the world height
-        BlockState state = level.getBlockState(pos);
-        // WIP (task 4): any block other than air or the gas itself = 100% resistance
-        if (!state.isAir() && !(state.getBlock() instanceof RadiationGasBlock)) return;
-        distances.put(key, d);
-        queue.add(pos);
+        double total = blockedBefore + blockingOf(level.getBlockState(pos));
+        if (total >= strength) return;                    // nothing left behind this block
+        if (blocked.containsKey(key)) {
+            double best = blocked.get(key);
+            if (total > best || (total == best && d >= steps.get(key))) return; // not a better path
+        }
+        blocked.put(key, total);
+        steps.put(key, d);
+        queue.add(new Cell(key, total, d));
+    }
+
+    /** Strength removed by a block; the gas block of the prototype lets the gas through like air. Package-private: used by the manager. */
+    static double blockingOf(BlockState state) {
+        return state.getBlock() instanceof RadiationGasBlock ? 0 : RadiationBlocking.of(state);
     }
 
     /**
@@ -248,5 +359,18 @@ public class RadiationCloud {
         cloud.reach = Math.max(0, tag.getInt(TAG_REACH));
 
         return cloud;
+    }
+
+    /**
+     * Queue entry of the Dijkstra: a block and the path that reached it.
+     * Ordered by cumulative blocking, then by steps (in open air: plain BFS order).
+     * An entry is outdated when a better path reached the block after it was queued; it is skipped.
+     */
+    private record Cell(long pos, double blocked, int steps) implements Comparable<Cell> {
+        @Override
+        public int compareTo(Cell other) {
+            int c = Double.compare(blocked, other.blocked);
+            return c != 0 ? c : Integer.compare(steps, other.steps);
+        }
     }
 }

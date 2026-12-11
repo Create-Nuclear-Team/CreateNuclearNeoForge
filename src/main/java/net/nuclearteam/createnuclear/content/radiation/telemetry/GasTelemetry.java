@@ -119,7 +119,7 @@ public final class GasTelemetry {
      * After the update of one cloud: status transition and metrics of the source.
      *
      * @param before status before the update
-     * @param nanos  time spent on this cloud (BFS + merge into the map)
+     * @param nanos  time spent on this cloud (search through the blocks + merge into the map)
      */
     public static void afterCloudUpdate(ServerLevel level, RadiationCloud cloud, RadiationCloud.Status before, long nanos) {
         onStatus(level, cloud, before);

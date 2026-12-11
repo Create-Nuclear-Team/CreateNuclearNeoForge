@@ -11,6 +11,7 @@ import net.nuclearteam.createnuclear.compat.Mods;
 import net.nuclearteam.createnuclear.compat.createdragonsplus.SnowPowderFreezingCompat;
 import net.nuclearteam.createnuclear.compat.kubejs.CNKubeJSEvents;
 import net.nuclearteam.createnuclear.content.equipment.armor.AntiRadiationArmorItem;
+import net.nuclearteam.createnuclear.content.radiation.RadiationBlocking;
 import net.nuclearteam.createnuclear.foundation.item.RodsStats;
 import com.simibubi.create.foundation.item.TooltipModifier;
 import net.createmod.catnip.lang.FontHelper;
@@ -105,6 +106,7 @@ public class CreateNuclear {
 
         modEventBus.addListener(CreateNuclear::init);
         modEventBus.addListener(CreateNuclear::onRegister);
+        modEventBus.addListener(RadiationBlocking::registerDataMap);
         modEventBus.addListener(EventPriority.LOWEST, CreateNuclearDatagen::gatherData);
         neoForgeEventBus.addListener(CNFluids::handleFluidEffect);
 
