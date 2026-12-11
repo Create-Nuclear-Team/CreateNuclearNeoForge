@@ -1,8 +1,10 @@
 package net.nuclearteam.createnuclear.content.radiation.telemetry;
 
 import net.minecraft.world.entity.LivingEntity;
+import net.nuclearteam.createnuclear.CNAttachmentTypes;
 import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
+import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.foundation.telemetry.EventBuilder;
 import net.nuclearteam.createnuclear.foundation.telemetry.Telemetry;
 import net.nuclearteam.createnuclear.foundation.telemetry.api.Subject;
@@ -38,6 +40,9 @@ import java.util.*;
  * Episode: consecutive ticks during which the entity receives a contagion rate (contact or entity). Events
  * ({@code contagion} category): {@code contagion started} and {@code contagion ended}, at INFO for tracked entities
  * and at DEBUG otherwise. Applications during an episode are only counted: a campfire applies its rate every tick.
+ * {@code contagion ended} gives a {@code reason}: {@value #STOPPED} (normal end, the only one in the episode
+ * distributions), {@code death}, the removal reason ({@code discarded}, {@code unloaded_to_chunk}...) through
+ * {@link RadiationTelemetryEvents}, or {@code immune} when the entity becomes immune and loses its dose.
  * <p>
  * Generation: 0 for an entity irradiated by its own sources (items, biome, gas, contact, packet); an entity whose
  * dose only rises through entity contagion takes the generation of its most irradiated carrier + 1. The contagion is
@@ -49,6 +54,9 @@ import java.util.*;
 public final class ContagionTelemetry {
     /** Aggregated contagion counters. */
     static final Subject CONTAGION = Subject.of("contagion");
+
+    /** Normal end of a contagion episode: no contagion rate any more. */
+    static final String STOPPED = "stopped";
 
     /** Below this gap, a gain equals the uncapped entity gain (floating point noise). */
     private static final double EPSILON = 1e-9;
@@ -101,6 +109,8 @@ public final class ContagionTelemetry {
      * @param rate contact rate
      */
     public static void onContact(LivingEntity target, ContagionOrigin origin, double rate) {
+        // A dying entity still ticks during its death animation: its episode was closed by onRemoved
+        if (target.isDeadOrDying()) return;
         Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION).inc(APPLIED[origin.ordinal()]);
         if (!refresh(target, origin, rate)) {
             startEpisode(target, origin, rate).emit();
@@ -116,6 +126,8 @@ public final class ContagionTelemetry {
      * @param cap         contagion cap given by this carrier ({@code contagion_coefficient × carrierDose})
      */
     public static void onEntityContagion(LivingEntity target, LivingEntity carrier, double rate, double carrierDose, double cap) {
+        // Same as onContact: no new episode during the death animation
+        if (target.isDeadOrDying()) return;
         MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION);
         m.inc(APPLIED[ContagionOrigin.ENTITY.ordinal()]);
 
@@ -215,24 +227,7 @@ public final class ContagionTelemetry {
         }
 
         episodes.remove(id);
-        long ticks = entity.level().getGameTime() - episode.start;
-        m.observe("episode_ticks", ticks);
-        m.observe("episode_dose", episode.entityDose);
-
-        EventBuilder event = Telemetry.event(RadiationCategory.CONTAGION, label != null ? TelemetryLevel.INFO : TelemetryLevel.DEBUG)
-                .atBlock("contagion", entity.level(), entity.blockPosition())
-                .msg("contagion ended");
-        if (label != null) event.attr("entity", label);
-        event.attr("type", entity)
-                .attr("ticks", ticks)
-                .attr("applications", episode.applications)
-                .attr("last_origin", episode.origin.id())
-                .attr("peak_rate", episode.peakRate)
-                .attr("ticks_capped", episode.ticksCapped)
-                .attr("entity_dose", episode.entityDose)
-                .attr("dose", e.dose())
-                .attr("generation", generations.getOrDefault(id, 0))
-                .emit();
+        endEpisode(entity, episode, label, e.dose(), STOPPED);
     }
 
     /**
@@ -266,5 +261,60 @@ public final class ContagionTelemetry {
             names[origin.ordinal()] = prefix + origin.id();
         }
         return names;
+    }
+
+    /**
+     * Emits {@code contagion ended}. The episode distributions only take normal ends ({@value #STOPPED}): a death
+     * or an unload cuts the episode short and would skew them.
+     *
+     * @param label  label of the entity, {@code null} if it is not tracked individually
+     * @param dose   accumulated dose of the entity at the end
+     * @param reason {@value #STOPPED}, {@code death}, {@code immune} or the removal reason ({@code discarded}, {@code unloaded_to_chunk}...)
+     */
+    private static void endEpisode(LivingEntity entity, Episode episode, @Nullable String label, double dose, String reason) {
+        long ticks = entity.level().getGameTime() - episode.start;
+        if (STOPPED.equals(reason)) {
+            MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION);
+            m.observe("episode_ticks", ticks);
+            m.observe("episode_dose", episode.entityDose);
+        }
+
+        EventBuilder event = Telemetry.event(RadiationCategory.CONTAGION, label != null ? TelemetryLevel.INFO : TelemetryLevel.DEBUG)
+                .atBlock("contagion", entity.level(), entity.blockPosition())
+                .msg("contagion ended");
+        if (label != null) event.attr("entity", label);
+        event.attr("type", entity)
+                .attr("reason", reason)
+                .attr("ticks", ticks)
+                .attr("applications", episode.applications)
+                .attr("last_origin", episode.origin.id())
+                .attr("peak_rate", episode.peakRate)
+                .attr("ticks_capped", episode.ticksCapped)
+                .attr("entity_dose", episode.entityDose)
+                .attr("dose", dose)
+                .attr("generation", generations.getOrDefault(entity.getUUID(), 0))
+                .emit();
+    }
+
+    /**
+     * The entity died, left its level or became immune: closes its episode and forgets its generation. If it comes back (chunk
+     * reloaded), its generation counts as 0, like a dose saved before the session.
+     *
+     * @param reason {@code death}, {@code immune} or the removal reason in lower case
+     */
+    static void onRemoved(LivingEntity entity, String reason) {
+        UUID id = entity.getUUID();
+        Episode episode = episodes.remove(id);
+        if (episode != null) {
+            double dose = entity.getExistingData(CNAttachmentTypes.RADIATION).map(RadiationCapability::getDose).orElse(0D);
+            endEpisode(entity, episode, RadiationTelemetry.existingLabel(entity), dose, reason);
+        }
+        generations.remove(id);
+        candidates.remove(id);
+    }
+
+    /** @return the contagion generation of an entity, 0 if unknown or irradiated by its own sources */
+    static int generationOf(UUID id) {
+        return generations.getOrDefault(id, 0);
     }
 }

@@ -8,6 +8,7 @@ import net.nuclearteam.createnuclear.CreateNuclear;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTelemetry;
 import net.nuclearteam.createnuclear.foundation.damageTypes.CNDamageSources;
 
 /**
@@ -50,6 +51,7 @@ public class RadiationEffect extends MobEffect {
      * Radiation damage: {@code 2^amplifier × (1 − resistance)}, every 5 ticks.
      * The anti-radiation suit protects even when already irradiated: each piece (0.25) removes a quarter of the
      * damage. At resistance 1 the effect is not applied at all ({@code RadiationCapability.applyEffects}).
+     * Each hit is passed to the telemetry ({@link RadiationTelemetry#onRadiationDamage}) during a session.
      *
      * @param livingEntity The affected living entity.
      * @param amplifier    The strength (level) of the effect.
@@ -57,9 +59,16 @@ public class RadiationEffect extends MobEffect {
     @Override
     public boolean applyEffectTick(LivingEntity livingEntity, int amplifier) {
         double resistance = RadiationCapability.getRadiationResistance(livingEntity);
-        float damage = (float) ((1 << amplifier) * (1.0 - resistance));
+        float requested = 1 << amplifier;
+        float damage = (float) (requested * (1.0 - resistance));
         if (damage > 0f) {
-            livingEntity.hurt(CNDamageSources.radiation(livingEntity.level()), damage);
+            float before = livingEntity.getHealth() + livingEntity.getAbsorptionAmount();
+            boolean hit = livingEntity.hurt(CNDamageSources.radiation(livingEntity.level()), damage);
+            if (!livingEntity.level().isClientSide && RadiationTelemetry.isRecording()) {
+                // Health actually lost: armor, enchantments and effects are applied after the resistance
+                float lost = before - (livingEntity.getHealth() + livingEntity.getAbsorptionAmount());
+                RadiationTelemetry.onRadiationDamage(livingEntity, requested, damage, hit, lost);
+            }
         }
 
         return true;

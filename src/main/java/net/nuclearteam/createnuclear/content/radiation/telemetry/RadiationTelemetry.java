@@ -1,7 +1,14 @@
 package net.nuclearteam.createnuclear.content.radiation.telemetry;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.nuclearteam.createnuclear.CNAttachmentTypes;
+import net.nuclearteam.createnuclear.CNDamageTypes;
+import net.nuclearteam.createnuclear.CNEffects;
+import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.foundation.telemetry.EventBuilder;
 import net.nuclearteam.createnuclear.foundation.telemetry.Telemetry;
 import net.nuclearteam.createnuclear.foundation.telemetry.api.Subject;
@@ -29,7 +36,13 @@ import java.util.*;
  *       <li>{@code dose_avoided}: total dose kept away by the resistance since the session start;</li>
  *       <li>irradiation episodes (dose from 0 back to 0): {@code irradiation_ticks}, {@code recovery_ticks}
  *           (from the last gain to 0), {@code peak_dose};</li>
- *       <li>dose packets (potions, yellowcake, {@code /effect}): {@code packets}, {@code packet_dose}.</li>
+ *       <li>dose packets (potions, yellowcake, {@code /effect}): {@code packets}, {@code packet_dose};</li>
+ *       <li>radiation damage (every 5 ticks): {@code damage_hits}, {@code damage_hits_ignored} (refused by
+ *           {@code hurt}: invulnerability frames, creative...), {@code damage_lost} (health actually lost per hit),
+ *           {@code damage_reduced} (cut after the resistance: armor, enchantments, effects), and the session totals
+ *           {@code damage_taken} / {@code damage_avoided} (kept away by the resistance);</li>
+ *       <li>deaths of irradiated entities: {@code deaths_radiation}, {@code deaths_fan_radiation},
+ *           {@code deaths_other}, {@code death_irradiation_ticks}; per entity type in the subject {@code deaths}.</li>
  *     </ul></li>
  *   <li><b>per entity</b>, for the first entities with a dose in the session, up to {@code detail_limit_players}
  *       players and {@code detail_limit_mobs} mobs: an anonymous label ({@code player_1}, {@code mob_3}),
@@ -44,6 +57,9 @@ import java.util.*;
  * {@code <player>} or its type id.
  * <p>
  * Each exposure tick is also passed to {@link ContagionTelemetry} (contagion episodes, chains, cap).
+ * Deaths and entities leaving their level come from {@link RadiationTelemetryEvents}: they close the episodes, with
+ * a {@code reason} ({@value #RECOVERED} for a normal end, {@value #DEATH}, {@code discarded}, {@code unloaded_to_chunk}...);
+ * {@code tickRadiation} closes them with {@value #IMMUNE} when an entity becomes immune and loses its dose.
  * <p>
  * State is reset by the module at session start and stop. Server thread only.
  */
@@ -79,6 +95,21 @@ public final class RadiationTelemetry {
     /** Dose kept away by the resistance since the session start (counters are integers, hence a gauge). */
     private static double avoidedPlayers;
     private static double avoidedMobs;
+
+    /** Deaths per cause and entity type ({@code <cause>_<namespace>_<path>}, e.g. {@code radiation_minecraft_bat}). */
+    static final Subject DEATHS = Subject.of("deaths");
+    /** Normal end of an irradiation: the dose is back to 0. */
+    static final String RECOVERED = "recovered";
+    /** End of an episode because the entity died. */
+    static final String DEATH = "death";
+    /** End of an episode because the entity became immune (spectator, blacklist, radiation disabled): its dose is dropped. */
+    public static final String IMMUNE = "immune";
+
+    /** Radiation damage since the session start: health actually lost, and damage kept away by the resistance. */
+    private static double damageTakenPlayers;
+    private static double damageTakenMobs;
+    private static double damageAvoidedPlayers;
+    private static double damageAvoidedMobs;
 
     /** One irradiation episode: from the first gain (dose above 0) to the tick the dose is back to 0. */
     private static final class Irradiation {
@@ -150,6 +181,10 @@ public final class RadiationTelemetry {
         irradiations.clear();
         avoidedPlayers = 0;
         avoidedMobs = 0;
+        damageTakenPlayers = 0;
+        damageTakenMobs = 0;
+        damageAvoidedPlayers = 0;
+        damageAvoidedMobs = 0;
         ContagionTelemetry.reset();
     }
 
@@ -162,6 +197,8 @@ public final class RadiationTelemetry {
      * @param e           what happened during this tick
      */
     public static void onExposure(LivingEntity entity, int previousAmp, int amp, Exposure e) {
+        // A dying entity still ticks during its death animation: its episodes were closed by onDeath
+        if (entity.isDeadOrDying()) return;
         // No dose, no rate, no effect: nothing to record (most entities, most ticks)
         if (e.dose() <= 0 && e.doseBefore() <= 0 && e.totalRate() <= 0 && previousAmp < 0) return;
         boolean player = entity instanceof Player;
@@ -171,7 +208,7 @@ public final class RadiationTelemetry {
         recordAggregated(all, player, amp, e);
 
         String label = labelFor(entity, player, irradiated);
-        trackIrradiation(entity, all, label, amp, e);
+        trackIrradiation(entity, amp, e);
         ContagionTelemetry.afterExposure(entity, e, label);
         if (irradiated) recordProtection(entity, player, label, amp);
         if (label != null && irradiated) {
@@ -234,9 +271,10 @@ public final class RadiationTelemetry {
 
     /**
      * Follows an irradiation episode, from the first dose to the return to 0: its length, the time it took to
-     * recover after the last gain, and its peak. Emits {@code irradiation ended} at the end.
+     * recover after the last gain, and its peak. Ended with {@value #RECOVERED} when the dose is back to 0; a death
+     * or a removal ends it through {@link #onDeath} / {@link #onRemoved}.
      */
-    private static void trackIrradiation(LivingEntity entity, MetricSet all, @Nullable String label, int amp, Exposure e) {
+    private static void trackIrradiation(LivingEntity entity, int amp, Exposure e) {
         UUID id = entity.getUUID();
         long now = entity.level().getGameTime();
         Irradiation irradiation = irradiations.get(id);
@@ -255,20 +293,39 @@ public final class RadiationTelemetry {
         if (irradiation == null) return;
 
         irradiations.remove(id);
+        endIrradiation(entity, irradiation, RECOVERED);
+    }
+
+    /**
+     * Emits {@code irradiation ended}. The length distributions only take normal ends ({@value #RECOVERED}):
+     * an unload cuts the episode short and would skew the recovery time.
+     *
+     * @param reason {@value #RECOVERED}, {@value #IMMUNE} or the removal reason ({@code discarded}, {@code unloaded_to_chunk}...)
+     */
+    private static void endIrradiation(LivingEntity entity, Irradiation irradiation, String reason) {
+        boolean player = entity instanceof Player;
+        String label = labelFor(entity, player, false);
+        long now = entity.level().getGameTime();
         long ticks = now - irradiation.start;
         long recovery = now - irradiation.lastGain;
-        all.observe("irradiation_ticks", ticks);
-        all.observe("recovery_ticks", recovery);
-        all.observe("peak_dose", irradiation.peakDose);
+        boolean recovered = RECOVERED.equals(reason);
+
+        if (recovered) {
+            MetricSet all = Telemetry.metrics(RadiationTelemetryModule.ID, player ? ALL_PLAYERS : ALL_MOBS);
+            all.observe("irradiation_ticks", ticks);
+            all.observe("recovery_ticks", recovery);
+            all.observe("peak_dose", irradiation.peakDose);
+        }
 
         EventBuilder event = Telemetry.event(RadiationCategory.EXPOSURE, label != null ? TelemetryLevel.INFO : TelemetryLevel.DEBUG)
                 .atBlock("exposure", entity.level(), entity.blockPosition())
                 .msg("irradiation ended");
         if (label != null) event.attr("entity", label);
         event.attr("type", entity)
-                .attr("ticks", ticks)
-                .attr("recovery_ticks", recovery)
-                .attr("peak_dose", irradiation.peakDose)
+                .attr("reason", reason)
+                .attr("ticks", ticks);
+        if (recovered) event.attr("recovery_ticks", recovery);
+        event.attr("peak_dose", irradiation.peakDose)
                 // Display level: 0 = never had the effect (resistance 1, mutant), 1 = Radiation I...
                 .attr("peak_level", irradiation.peakLevel)
                 .emit();
@@ -305,6 +362,111 @@ public final class RadiationTelemetry {
                 .attr("gained", gained)
                 .attr("dose", dose)
                 .emit();
+    }
+
+    /**
+     * One radiation damage tick ({@code RadiationEffect.applyEffectTick}, every 5 ticks). Only called while the
+     * module is recorded, on the server.
+     *
+     * @param requested       damage before resistance ({@code 2^amplifier})
+     * @param afterResistance damage passed to {@code hurt}
+     * @param hit             result of {@code hurt}: {@code false} if the hit was ignored (invulnerability frames,
+     *                        invulnerable entity, creative player)
+     * @param lost            health and absorption actually lost (armor, enchantments and effects applied)
+     */
+    public static void onRadiationDamage(LivingEntity entity, float requested, float afterResistance, boolean hit, float lost) {
+        boolean player = entity instanceof Player;
+        MetricSet all = Telemetry.metrics(RadiationTelemetryModule.ID, player ? ALL_PLAYERS : ALL_MOBS);
+        all.inc("damage_hits");
+        if (!hit) all.inc("damage_hits_ignored");
+        // The radiation damage type does not bypass armor: what the armor and effects cut after the resistance
+        else if (lost < afterResistance) all.observe("damage_reduced", afterResistance - lost);
+
+        if (lost > 0) {
+            all.observe("damage_lost", lost);
+            all.gauge("damage_taken", player ? (damageTakenPlayers += lost) : (damageTakenMobs += lost));
+        }
+        float avoided = requested - afterResistance;
+        if (avoided > 0) {
+            all.gauge("damage_avoided", player ? (damageAvoidedPlayers += avoided) : (damageAvoidedMobs += avoided));
+        }
+    }
+
+    /**
+     * An entity died ({@code LivingDeathEvent}, not cancelled). Counts the death when radiation killed it or when it
+     * was irradiated, reports it with {@code irradiated entity died}, and closes its episodes with {@value #DEATH}.
+     * Only called while the module is recorded, on the server.
+     *
+     * @param source the damage that killed the entity: gives the cause ({@code radiation}, {@code fan_radiation},
+     *               {@code other})
+     */
+    public static void onDeath(LivingEntity entity, DamageSource source) {
+        String cause = source.is(CNDamageTypes.RADIATION)
+                ? "radiation"
+                : source.is(CNDamageTypes.FAN_RADIATION)
+                    ? "fan_radiation"
+                    : "other";
+        double dose = entity.getExistingData(CNAttachmentTypes.RADIATION).map(RadiationCapability::getDose).orElse(0D);
+        UUID id = entity.getUUID();
+        Irradiation irradiation = irradiations.remove(id);
+
+        // Deaths unrelated to radiation are not recorded, only a contagion episode in progress is closed
+        if (cause.equals("other") && dose <= 0 && irradiation == null) {
+            ContagionTelemetry.onRemoved(entity, DEATH);
+            return;
+        }
+
+        boolean player = entity instanceof Player;
+        MetricSet all = Telemetry.metrics(RadiationTelemetryModule.ID, player ? ALL_PLAYERS : ALL_MOBS);
+        all.inc(String.join("_", "deaths", cause));
+        // Type id, never a player's identity: minecraft:player for every player
+        String type = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString().replace(':', '_');
+        Telemetry.metrics(RadiationTelemetryModule.ID, DEATHS).inc(String.join("_", cause, type));
+
+        String label = labelFor(entity, player, false);
+        MobEffectInstance effect = entity.getEffect(CNEffects.RADIATION);
+        EventBuilder event = Telemetry.event(RadiationCategory.CONSEQUENCE, label != null ? TelemetryLevel.INFO : TelemetryLevel.DEBUG)
+                .atBlock("consequence", entity.level(), entity.blockPosition())
+                .msg("irradiated entity died");
+        if (label != null) event.attr("entity", label);
+        event.attr("type", entity)
+                .attr("cause", cause)
+                .attr("dose", dose)
+                // Display level: 0 = no effect, 1 = Radiation I...
+                .attr("level", effect == null ? 0 : effect.getAmplifier() + 1)
+                .attr("max_health", entity.getMaxHealth());
+        if (irradiation != null) {
+            long ticks = entity.level().getGameTime() - irradiation.start;
+            all.observe("death_irradiation_ticks", ticks);
+            event.attr("irradiation_ticks", ticks)
+                    .attr("peak_dose", irradiation.peakDose);
+        }
+        // Read before onRemoved, which forgets the generation
+        event.attr("generation", ContagionTelemetry.generationOf(id));
+        withProtection(event, "", entity).emit();
+
+        // The irradiation was removed above: its end is this event, not an "irradiation ended"
+        ContagionTelemetry.onRemoved(entity, DEATH);
+    }
+
+    /**
+     * An entity left its level without dying (despawn, chunk unload, player logout), or became immune and lost its
+     * dose ({@code RadiationCapability.tickRadiation}): closes its episodes. Only called while the module is
+     * recorded, on the server.
+     *
+     * @param reason removal reason in lower case ({@code discarded}, {@code unloaded_to_chunk}, {@code unloaded_with_player}...)
+     *               or {@value #IMMUNE}
+     */
+    public static void onRemoved(LivingEntity entity, String reason) {
+        Irradiation irradiation = irradiations.remove(entity.getUUID());
+        if (irradiation != null) endIrradiation(entity, irradiation, reason);
+        ContagionTelemetry.onRemoved(entity, reason);
+    }
+
+    /** @return the label of an entity already tracked, without assigning one; {@code null} otherwise */
+    @Nullable
+    static String existingLabel(LivingEntity entity) {
+        return labels.get(entity.getUUID());
     }
 
     /** Adds the rate breakdown of a tick to an event, rates of 0 left out. */

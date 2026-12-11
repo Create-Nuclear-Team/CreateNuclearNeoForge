@@ -311,6 +311,8 @@ public class RadiationCapability {
         if (isImmune(entity)) {
             // Clean-up: an attachment left by an older version (armor stand) or before a blacklist change
             if (entity.hasData(CNAttachmentTypes.RADIATION)) {
+                // Spectator, blacklist or radiation disabled: the dose is dropped, so its episodes end here
+                if (RadiationTelemetry.isRecording()) RadiationTelemetry.onRemoved(entity, RadiationTelemetry.IMMUNE);
                 entity.removeData(CNAttachmentTypes.RADIATION);
                 entity.removeEffect(CNEffects.RADIATION);
             }

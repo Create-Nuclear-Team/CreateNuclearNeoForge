@@ -18,7 +18,9 @@ public enum RadiationCategory implements TelemetryCategory {
     /** Gas sources added, removed or changed; cloud details at DEBUG. */
     GAS(TelemetryLevel.INFO, "Gas sources added, removed or changed; cloud details (DEBUG)."),
     /** Contagion episodes started and ended (origin, carrier, cap, chain); applications during an episode are only counted. */
-    CONTAGION(TelemetryLevel.INFO, "Contagion episodes started and ended (origin, carrier, cap, chain); applications during an episode are only counted.");
+    CONTAGION(TelemetryLevel.INFO, "Contagion episodes started and ended (origin, carrier, cap, chain); applications during an episode are only counted."),
+    /** Deaths of irradiated entities (cause, dose, level, irradiation length); radiation damage is only counted. */
+    CONSEQUENCE(TelemetryLevel.INFO, "Deaths of irradiated entities (cause, dose, level, irradiation length); radiation damage is only counted.");
 
     private final TelemetryLevel defaultLevel;
     private final String description;

@@ -15,9 +15,9 @@ import java.util.function.IntSupplier;
  * Telemetry module {@value #ID}: radiation exposure of entities and radioactive gas sources, used to
  * balance the radiation effect (task 3 of TACHES_RADIATION_SOURCES.md).
  * <p>
- * Events come from the radiation code itself (exposure through {@link RadiationTelemetry}, gas through
- * {@link GasTelemetry});
- * the module never iterates over the world. It only observes: no option changes the gameplay.
+ * Events come from the radiation code itself (exposure and damage through {@link RadiationTelemetry}, contagion
+ * through {@link ContagionTelemetry}, gas through {@link GasTelemetry}), plus deaths and entities leaving their level
+ * through {@link RadiationTelemetryEvents}; the module never iterates over the world. It only observes: no option changes the gameplay.
  * <p>
  * Never writes a player's name or UUID: tracked entities get an anonymous per-session label
  * ({@code player_1}), and the {@code PrivacyFilter} is only a safety net.
