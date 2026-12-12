@@ -8,6 +8,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.content.radiation.gas.GasTuning;
+import net.nuclearteam.createnuclear.content.radiation.telemetry.ContagionTelemetry;
+import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTelemetry;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 
 /**
@@ -131,7 +133,9 @@ public final class EntityRadiationSource {
             // Ray between the centres of the bounding boxes: a wall at feet level does not hide a whole mob
             double blocked = blockingBetween(world, from, target.getBoundingBox().getCenter(), strength);
             double rate = rateAt(level, distance, blocked);
-            if (rate > 0) RadiationCapability.applyEntityContagion(target, rate, carrier);
+            if (rate > 0) RadiationCapability.applyEntityContagion(target, rate, carrier, blocked);
+            // In range but nothing left after the walls (R' shorter than the distance): counted for task 4
+            else if (RadiationTelemetry.isRecording()) ContagionTelemetry.onEntityBlocked(blocked);
         }
     }
 }

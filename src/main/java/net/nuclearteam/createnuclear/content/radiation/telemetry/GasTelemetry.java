@@ -16,7 +16,9 @@ import net.nuclearteam.createnuclear.foundation.telemetry.metrics.MetricSet;
  *   <li>events ({@code gas} category): sources present at session start, added, changed, removed;
  *       cloud status changes ({@link RadiationCloud.Status}) at DEBUG, {@code CAPPED} at WARN;</li>
  *   <li>metrics per source ({@code gas_source@dim[x,y,z]}): {@code strength}, {@code range},
- *       {@code reach}, {@code cells}, {@code update_ms};</li>
+ *       {@code reach}, {@code cells}, {@code update_ms} (search + merge), {@code search_ms} (search or cache
+ *       read alone), {@code updates_cached} / {@code updates_searched} (cache of stable clouds),
+ *       {@code invalidated_<cause>} (cache dropped, see {@link RadiationCloud.Invalidation});</li>
  *   <li>metrics per dimension ({@code gas@dim}): {@code sources}, {@code cells},
  *       {@code max_concentration}, {@code update_ms}.</li>
  * </ul>
@@ -118,13 +120,19 @@ public final class GasTelemetry {
     /**
      * After the update of one cloud: status transition and metrics of the source.
      *
-     * @param before status before the update
-     * @param nanos  time spent on this cloud (search through the blocks + merge into the map)
+     * @param before      status before the update
+     * @param searchNanos time spent in {@link RadiationCloud#update} alone (search through the blocks, or cache read)
+     * @param nanos       time spent on this cloud (search through the blocks + merge into the map)
      */
-    public static void afterCloudUpdate(ServerLevel level, RadiationCloud cloud, RadiationCloud.Status before, long nanos) {
+    public static void afterCloudUpdate(ServerLevel level, RadiationCloud cloud, RadiationCloud.Status before, long searchNanos, long nanos) {
         onStatus(level, cloud, before);
         MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, Subject.atBlock(GAS_SOURCE, level, cloud.getOrigin()));
         m.observe("update_ms", nanos / NANOS_PER_MS);
+        // update_ms - search_ms = merge into the map of the manager
+        m.observe("search_ms", searchNanos / NANOS_PER_MS);
+        m.inc(cloud.isLastFromCache() ? "updates_cached" : "updates_searched");
+        RadiationCloud.Invalidation invalidation = cloud.getLastInvalidation();
+        if (invalidation != null) m.inc(invalidation.metric);
         m.gauge("strength", cloud.getStrength());
         m.gauge("range", cloud.getRange());
         m.gauge("reach", cloud.getReach());

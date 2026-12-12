@@ -11,6 +11,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.nuclearteam.createnuclear.content.radiation.RadiationBlocking;
 
+import javax.annotation.Nullable;
 import java.util.PriorityQueue;
 
 /**
@@ -59,6 +60,25 @@ public class RadiationCloud {
         PAUSED
     }
 
+    /** Why a cached search was dropped (task 4). Telemetry only: counted per source by {@code GasTelemetry}. */
+    public enum Invalidation {
+        /** A visited block, or a block next to one, changed its blocking value ({@link #onBlockChanged}). */
+        BLOCK("invalidated_block"),
+        /** A chunk within range was loaded ({@link #onChunkLoaded}). */
+        CHUNK("invalidated_chunk"),
+        /** The strength of the source changed ({@link #setStrength}). */
+        STRENGTH("invalidated_strength"),
+        /** The blocking values were reloaded ({@link #invalidateAll}). */
+        DATA_MAP("invalidated_data_map");
+
+        /** Name of the counter, built once. */
+        public final String metric;
+
+        Invalidation(String metric) {
+            this.metric = metric;
+        }
+    }
+
     // Telemetry only, not saved (see Status)
     private Status status = Status.GROWING;
     private int lastCells; // blocks with gas after the last update
@@ -68,6 +88,9 @@ public class RadiationCloud {
     private Long2DoubleOpenHashMap cached; // null = search again on the next update
     private LongSet visited;              // blocks reached by the cached search, to detect a change that matters
     private int cachedGeneration;         // value of blockingGeneration when cached
+    private boolean lastFromCache;        // last update returned the cached result, for telemetry
+    private Invalidation invalidatedBy;   // first cause that dropped the cache since the last update, null = none
+    private Invalidation lastInvalidation; // cause reported by the last update, for telemetry
 
     /** Incremented when the blocking values are reloaded: every cache built before is outdated. */
     private static int blockingGeneration;
@@ -96,7 +119,7 @@ public class RadiationCloud {
         int clamped = Math.max(0, strength);
         if (clamped == this.strength) return false;
         this.strength = clamped;
-        invalidate(); // new range and new remaining strength everywhere
+        invalidate(Invalidation.STRENGTH); // new range and new remaining strength everywhere
         return true;
     }
 
@@ -107,6 +130,16 @@ public class RadiationCloud {
     public Status getStatus() { return status; }
     /** Number of blocks with gas after the last update, for telemetry. */
     public int getLastCells() { return lastCells; }
+
+    /** @return {@code true} if the last update returned the cached result without searching */
+    public boolean isLastFromCache() { return lastFromCache; }
+
+    /**
+     * @return why the cache was dropped before the last update (first cause only), {@code null} if it was not:
+     *         no cache, or cache still valid
+     */
+    @Nullable
+    public Invalidation getLastInvalidation() { return lastInvalidation; }
 
     /** Marks the cloud as paused (chunk unloaded); called by the manager instead of {@link #update}. */
     public void pause() { status = Status.PAUSED; }
@@ -119,12 +152,12 @@ public class RadiationCloud {
         if (visited == null) return;
         long key = pos.asLong();
         if (visited.contains(key)) {
-            invalidate();
+            invalidate(Invalidation.BLOCK);
             return;
         }
         for (Direction dir : Direction.values()) {
             if (visited.contains(BlockPos.offset(key, dir))) {
-                invalidate();
+                invalidate(Invalidation.BLOCK);
                 return;
             }
         }
@@ -139,11 +172,16 @@ public class RadiationCloud {
         if (visited == null) return;
         int r = getRange() + 1;
         if (chunk.getMaxBlockX() >= origin.getX() - r && chunk.getMinBlockX() <= origin.getX() + r && chunk.getMaxBlockZ() >= origin.getZ() - r && chunk.getMinBlockZ() <= origin.getZ() + r)
-            invalidate();
+            invalidate(Invalidation.CHUNK);
     }
 
-    /** Forgets the cached search: the next update searches again. */
-    private void invalidate() {
+    /**
+     * Forgets the cached search: the next update searches again.
+     *
+     * @param cause kept for telemetry if a cache was really dropped, and only the first one before the next update
+     */
+    private void invalidate(Invalidation cause) {
+        if (cached != null && invalidatedBy == null) invalidatedBy = cause;
         cached = null;
         visited = null;
     }
@@ -174,6 +212,13 @@ public class RadiationCloud {
      * @return position (long) -> decimal concentration, no cap
      */
     public Long2DoubleOpenHashMap update(ServerLevel level) {
+        lastFromCache = false;
+        // Cause of the dropped cache, reported once by the telemetry of this update.
+        // A reload of the blocking values does not touch the clouds: detected here, from the generation.
+        lastInvalidation = invalidatedBy;
+        invalidatedBy = null;
+        if (lastInvalidation == null && cached != null && cachedGeneration != blockingGeneration)
+            lastInvalidation = Invalidation.DATA_MAP;
         int range = getRange();
         if (range <= 0) {
             // Source turned off: restart from zero, it will leak progressively again if turned back on
@@ -185,7 +230,10 @@ public class RadiationCloud {
 
         // Stable cloud whose blocks did not change: the search would give the same result
         // (reach and status stay as they were)
-        if (cached != null && cachedGeneration == blockingGeneration) return cached;
+        if (cached != null && cachedGeneration == blockingGeneration) {
+            lastFromCache = true;
+            return cached;
+        }
 
         Long2DoubleOpenHashMap result = new Long2DoubleOpenHashMap();
 

@@ -31,7 +31,10 @@ import java.util.*;
  * <ul>
  *   <li>applications and episode starts per origin ({@code applied_<origin>}, {@code started_<origin>});</li>
  *   <li>contribution of each entity source: {@code entity_rate} (rate received), {@code entity_distance},
- *       {@code carrier_level} (display level, 1 = Radiation I), {@code carrier_strength};</li>
+ *       {@code carrier_level} (display level, 1 = Radiation I), {@code carrier_strength}, {@code entity_blocked}
+ *       (blocking crossed by the ray, task 4);</li>
+ *   <li>rays stopped by walls (task 4): {@code entity_blocked_out} (target in range but no rate left) and
+ *       {@code entity_blocked_out_value} (blocking crossed);</li>
  *   <li>cap: {@code ticks_entity_gaining} (the entity contagion adds dose), {@code ticks_entity_capped} (the cap cut
  *       it, fully or partly);</li>
  *   <li>chains: {@code generation} of each entity contagion, {@code chained} and {@code max_generation};</li>
@@ -124,8 +127,9 @@ public final class ContagionTelemetry {
      * @param rate        rate given at the target's distance, before the cap
      * @param carrierDose accumulated dose of the carrier
      * @param cap         contagion cap given by this carrier ({@code contagion_coefficient × carrierDose})
+     * @param blocked     sum of the blocking values crossed by the ray from the carrier (0 without walls)
      */
-    public static void onEntityContagion(LivingEntity target, LivingEntity carrier, double rate, double carrierDose, double cap) {
+    public static void onEntityContagion(LivingEntity target, LivingEntity carrier, double rate, double carrierDose, double cap, double blocked) {
         // Same as onContact: no new episode during the death animation
         if (target.isDeadOrDying()) return;
         MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION);
@@ -135,6 +139,7 @@ public final class ContagionTelemetry {
         double distance = carrier.position().distanceTo(target.position());
         m.observe("entity_rate", rate);
         m.observe("entity_distance", distance);
+        m.observe("entity_blocked", blocked);
         m.observe("carrier_level", level);
         m.observe("carrier_strength", EntityRadiationSource.strength(level));
 
@@ -164,6 +169,7 @@ public final class ContagionTelemetry {
                 .attr("carrier_level", level)
                 .attr("carrier_dose", carrierDose)
                 .attr("distance", distance)
+                .attr("blocked", blocked)
                 .attr("cap", cap)
                 .attr("chained", chained)
                 .attr("generation", generation);
@@ -251,6 +257,20 @@ public final class ContagionTelemetry {
     /** The entity gained dose outside the radiation tick (dose packet): its own source, generation 0. */
     static void onOwnDose(LivingEntity entity) {
         generations.remove(entity.getUUID());
+    }
+
+    /**
+     * An entity source reaches a target in range, but the walls on the way leave no rate: nothing is applied.
+     * Counted only, no event: it happens on every emission while the target stays behind the wall. Also counts
+     * targets that cannot be irradiated (immune), which are only filtered in
+     * {@link RadiationCapability#applyEntityContagion}.
+     *
+     * @param blocked sum of the blocking values crossed by the ray
+     */
+    public static void onEntityBlocked(double blocked) {
+        MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION);
+        m.inc("entity_blocked_out");
+        m.observe("entity_blocked_out_value", blocked);
     }
 
     /** @return one metric name per origin ({@code prefix + id}), indexed by ordinal */

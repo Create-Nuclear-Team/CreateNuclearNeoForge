@@ -206,11 +206,14 @@ public class RadiationGasManager extends SavedData {
             // Timed alone: cost of the search + merge of this cloud
             long cloudStart = recording ? System.nanoTime() : 0L;
             int reachBefore = cloud.getReach();
+            Long2DoubleOpenHashMap cells = cloud.update(level);
+            // Search (or cache) alone, the rest of the cloud time is the merge into the map
+            long searchNanos = recording ? System.nanoTime() - cloudStart : 0L;
             // mergeDouble: absent block => takes the value; already present => mode.combine(old, new)
-            cloud.update(level).long2DoubleEntrySet().fastForEach(e -> next.mergeDouble(e.getLongKey(), e.getDoubleValue(), mode::combine));
+            cells.long2DoubleEntrySet().fastForEach(e -> next.mergeDouble(e.getLongKey(), e.getDoubleValue(), mode::combine));
             // Progress is part of the save: rewrite it while the cloud grows or shrinks
             changed |= cloud.getReach() != reachBefore;
-            if (recording) GasTelemetry.afterCloudUpdate(level, cloud, before, System.nanoTime() - cloudStart);
+            if (recording) GasTelemetry.afterCloudUpdate(level, cloud, before, searchNanos, System.nanoTime() - cloudStart);
         }
 
         // Replace the map at once: a block no longer reached by any cloud disappears by itself

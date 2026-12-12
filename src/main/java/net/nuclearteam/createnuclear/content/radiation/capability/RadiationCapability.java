@@ -218,7 +218,8 @@ public class RadiationCapability {
 
     /**
      * Contagion from an irradiated entity ({@link EntityRadiationSource#emit}, once per emission window and per
-     * carrier): {@code rate} is the carrier's contribution at the target's distance. The contributions of several
+     * carrier): {@code rate} is the carrier's contribution at the target's distance, walls on the way included.
+     * The contributions of several
      * carriers are combined like the gas ({@code gas_overlap_mode}: max or sum).
      * <p>
      * The gain is <b>capped</b>: it stops once the target's dose reaches {@code contagion_coefficient × dose of the
@@ -227,8 +228,10 @@ public class RadiationCapability {
      * irradiated one applies (the highest, not the sum).
      *
      * @param carrier the irradiated entity passing it on
+     * @param blocked sum of the blocking values crossed by the ray (see {@link EntityRadiationSource#blockingBetween}),
+     *                already counted in {@code rate}: only passed on to the telemetry
      */
-    public static void applyEntityContagion(LivingEntity target, double rate, LivingEntity carrier) {
+    public static void applyEntityContagion(LivingEntity target, double rate, LivingEntity carrier, double blocked) {
         if (target.level().isClientSide || rate <= 0) return;
         if (!canBeIrradiated(target)) return;
 
@@ -238,7 +241,7 @@ public class RadiationCapability {
 
         RadiationCapability data = target.getData(CNAttachmentTypes.RADIATION);
         data.rollEntityWindow(target.level().getGameTime());
-        if (RadiationTelemetry.isRecording()) ContagionTelemetry.onEntityContagion(target, carrier, rate, carrierDose, cap);
+        if (RadiationTelemetry.isRecording()) ContagionTelemetry.onEntityContagion(target, carrier, rate, carrierDose, cap, blocked);
         data.pendingEntityRate = CNConfigs.server().radiation.gasOverlapMode.get().combine(data.pendingEntityRate, rate);
         data.pendingEntityCap = Math.max(data.pendingEntityCap, cap);
     }

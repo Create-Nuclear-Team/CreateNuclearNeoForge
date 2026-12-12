@@ -130,7 +130,7 @@ public class RadiationAccumulationGameTest {
         RadiationCapability.addDosePacket(carrier, 20);
         double cap = config().contagionCoefficient.get() * 20;
 
-        RadiationCapability.applyEntityContagion(target, 4, carrier);
+        RadiationCapability.applyEntityContagion(target, 4, carrier, 0);
         RadiationCapability data = target.getData(CNAttachmentTypes.RADIATION);
         data.setDose(cap - 1e-3); // just under the cap: one tick of gain would go above it
 
