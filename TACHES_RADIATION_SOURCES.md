@@ -17,7 +17,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | 2. Effet Irradié : accumulation et contagion | **Parties 1, 2 et 3 faites** : courbe sigmoïde, débits, dose accumulée, rémanence, paquets de dose, nouvelle résistance, entités sources avec plafond de contagion, mutants adaptés | Tester l'équilibrage en jeu ; murs avec la tâche 4 |
 | 3. Équilibrage | **Télémétrie étapes 1 à 4 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion), 2 bugs corrigés | Étape 5 (conséquences), réglages et config |
 | 4. Blocage par les blocs | **Fait le 11-12/12/2026** : data map, gaz en Dijkstra, cache des nuages stables, murs des entités sources, télémétrie (cache, invalidations, `blocked`) | Tests faits. Questions à trancher (autres membres de l'équipe) : zones après explosion, valeur de base, valeurs de départ restantes, carte fusionnée |
-| 5. Émetteurs (registre, réacteur, zones d'explosion) | Pas commencé | Après la tâche 2 |
+| 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Inscription des blocs avec block entity et réacteur, puis zones après explosion |
 | 6. Affichage et commandes | Particules de debug provisoires seulement | — |
 | 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches | Lecture adaptée au débit (tâche 2) ; revoir les seuils en jeu, recette |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
@@ -40,7 +40,7 @@ Prototype de départ : commit `94c21e5`. État après les commits jusqu'à `8789
 
 | Classe | Rôle aujourd'hui |
 |---|---|
-| `gas/RadiationSourceBlock` | Bloc de debug, force 1–15 au clic droit. S'enregistre lui-même auprès du gestionnaire (`onPlace`, `onRemove`, scheduled tick toutes les 20 ticks) |
+| `gas/RadiationSourceBlock` | Bloc de debug, force 1–15 au clic droit. S'inscrit auprès du gestionnaire (`onPlace`, `onRemove`) ; sa force est déclarée dans `RadiationEmitters` (tâche 5) |
 | `gas/RadiationCloud` | BFS dans l'air depuis la source, portée = force × `rangePerStrength`, expansion d'1 bloc par mise à jour. Distance effective = vol d'oiseau + détour par les murs (nuage sphérique). Concentration = `force × edgeFade / (1 + falloff × d)`. Tout bloc non air bloque à 100 % |
 | `gas/RadiationGasManager` | Un par dimension, `SavedData` (sources : position, force, `reach`). Carte `position → concentration` en mémoire, recalculée toutes les 20 ticks, combinaison `max` / `sum`. Particules de debug |
 | `gas/RadiationGasExposure` | Concentration → exposition (courbe exponentielle, `curve`, `SATURATION = 15`) → dose (`MAX_DOSE = 60`) |
@@ -58,7 +58,7 @@ Prototype de départ : commit `94c21e5`. État après les commits jusqu'à `8789
 | Gaz visible ou invisible | **Les deux.** Invisible par défaut, avec des particules visibles. Une commande admin bascule en mode visible **uniquement pour le joueur qui l'exécute**. Le calcul (dose, propagation, effet) fonctionne de la même façon que le gaz soit visible ou non. |
 | Où vit la concentration | Dans une carte `position → concentration` gardée en mémoire par le gestionnaire. **Aucun bloc posé dans le monde**, ni gaz ni bloc air custom : un bloc `air()` n'est pas rendu de façon fiable, et un vrai bloc coûte des paquets réseau, des mises à jour de blocs et des sauvegardes de chunk à chaque changement. |
 | Persistance | `SavedData`. Il ne stocke **que les sources** (liées à un bloc et libres). Les nuages sont recalculés au chargement. Les entités sources ne sont pas sauvegardées. |
-| Qui émet en jeu | Déclaration « à la Create », dans `CNBlocks`, comme `.transform(displaySource(...))` ou `BlockStressValues.CAPACITIES.register(...)`. L'inscription auprès du gestionnaire se fait par `getTicker` (blocs avec block entity) ou par scheduled tick (blocs sans block entity). |
+| Qui émet en jeu | Déclaration « à la Create », dans `CNBlocks`, comme `.transform(displaySource(...))` ou `BlockStressValues.CAPACITIES.register(...)`. L'inscription auprès du gestionnaire se fait par `getTicker` (blocs avec block entity) ou par `onPlace` / `onRemove` (blocs sans block entity ; révisé le 18/12/2026, le scheduled tick est inutile puisque le gestionnaire relit la force). |
 | Réacteur | Épicentre au centre du multibloc, émission vers l'extérieur avec un blindage. En temps normal : un peu de radiation à ~1 bloc autour, configurable. Vraie fuite uniquement quand il est proche de l'explosion. |
 | Bloc Radiation Source | Bloc de debug, peut-être pas conservé. Pendant le dev : bloc avec item. À terme : accessible uniquement par commande, sans recette ni texture définitive. |
 | Recette | Aucune recette prévue pour Radiation Source. |
@@ -369,22 +369,24 @@ Laissées à d'autres membres de l'équipe (12/12/2026). Les recommandations ci-
 - [ ] **Valeurs de départ restantes** : blocs partiels de pierre (dalles, escaliers, murets) et tapis, qui bloquent aujourd'hui la valeur de base (15) comme un bloc plein. Attention : les tags `minecraft:slabs` / `stairs` recouvrent ceux du bois (la valeur directe ou le tag le plus précis doit l'emporter). À régler avec la tâche 3.
 - [ ] **Garder la carte fusionnée quand aucun nuage n'a changé** : piste d'optimisation. Mesuré avec 3 sources stables : ~1 ms par seconde, uniquement pour la fusion (voir « Coût » dans les tests validés). Elle supprimerait ce coût (3,8 ms avec 18 sources), mais pas les pics de croissance et de blocs modifiés, qui sont les vrais points lourds.
 
-### 5. Déclaration des émetteurs (« qui émet quoi ») — pas commencé
+### 5. Déclaration des émetteurs (« qui émet quoi ») — en cours
 
-Aujourd'hui, seul `RadiationSourceBlock` émet, et il s'enregistre lui-même. Même principe à suivre que `ItemRodTypesValue` ou `BlockStressValues`, avec le `SimpleRegistry` de Create déjà utilisé dans le projet.
+Aujourd'hui, seul `RadiationSourceBlock` émet. Même principe que `ItemRodTypesValue` ou `BlockStressValues`, avec le `SimpleRegistry` de Create déjà utilisé dans le projet. Choix confirmé le 18/12/2026 : la force du réacteur se calcule, il faut donc du code. Une data map seule ne contient que des valeurs fixes ; elle pourra compléter le registre si les admins doivent régler des forces par datapack.
 
-- [ ] Créer `api/radiation/RadiationEmitters` avec `SimpleRegistry<Block, RadiationEmitter>`.
-- [ ] Interface `RadiationEmitter` :
-  - `int getStrength(ServerLevel, BlockPos, BlockState)` : force actuelle, 0 = n'émet pas ;
+- [x] **Registre** (18/12/2026) : `api/radiation/RadiationEmitters`, `SimpleRegistry<Block, RadiationEmitter>`.
+- [x] **Interface `RadiationEmitter`** (18/12/2026) : `int getStrength(ServerLevel, BlockPos, BlockState)`, force actuelle, 0 = n'émet pas. Une seule instance par type de bloc, donc aucun état par position.
+  - Pas d'atténuation (blindage) à part : l'émetteur renvoie directement la force qui sort de son blindage.
+- [ ] **Épicentre et points de départ**, à ajouter à `RadiationEmitter` en méthodes `default` avec le réacteur, seul à en avoir besoin :
   - `BlockPos getEpicenter(...)` : point qui sert au calcul des distances, par défaut la position du bloc ;
-  - points de départ du nuage : par défaut les voisins du bloc ; pour un multibloc, les blocs d'air collés à l'extérieur de la structure ;
-  - atténuation (blindage) : par défaut aucune.
-- [ ] Le BFS de `RadiationCloud` part des points de départ, avec comme distance initiale leur distance à l'épicentre.
-- [ ] Transform pour `CNBlocks` : `.transform(radiationEmitter(15))` (force fixe) ou `.transform(radiationEmitter(MonEmetteur::new))` (force calculée).
-- [ ] `RadiationSourceBlock` passe par ce registre : sa force vient de sa propriété `STRENGTH`. Son scheduled tick de réinscription est à garder ou retirer selon ce choix.
-- [ ] **Repérage des émetteurs dans le monde** : le gestionnaire garde la liste dans le `SavedData` et vérifie à chaque mise à jour que le bloc est toujours là (remplace la vérification provisoire `block_missing`).
-  - Bloc avec block entity : inscription dans le tick (`getTicker`). Cas du réacteur : le tick du contrôleur existe déjà.
-  - Bloc sans block entity : scheduled tick qui se replanifie, comme `RadiationSourceBlock`.
+  - points de départ du nuage : par défaut les voisins du bloc ; pour un multibloc, les blocs d'air collés à l'extérieur de la structure.
+- [ ] La recherche de `RadiationCloud` part des points de départ, avec comme distance initiale leur distance à l'épicentre.
+- [x] **Transform pour `CNBlocks`** (18/12/2026) : `.transform(radiationEmitter(15))` (force fixe) ou `.transform(radiationEmitter(new MonEmetteur()))` (force calculée, lambda possible).
+- [x] **`RadiationSourceBlock` passe par ce registre** (18/12/2026) : sa force vient de sa propriété `STRENGTH`. Scheduled tick de réinscription retiré. Conséquence : une source d'un monde du prototype, jamais enregistrée, doit être cassée et reposée.
+  - Test (sessions `2026-12-18_19-53-08` et `2026-12-18_19-53-55`) : un seul `source added` à la pose ; 6 changements de force au clic droit, un `strength changed` chacun ; cache conservé entre les changements ; après relance du monde, source retrouvée avec la même force et la même portée (6) ; `block_removed` à la casse.
+- [ ] **Repérage des émetteurs dans le monde** :
+  - [x] le gestionnaire garde la liste dans le `SavedData`, vérifie à chaque mise à jour que le bloc est toujours déclaré dans `RadiationEmitters` (sinon retrait avec `block_missing`) et relit sa force (18/12/2026) ;
+  - [x] bloc sans block entity : inscription dans `onPlace`, retrait dans `onRemove`, comme `RadiationSourceBlock` ;
+  - [ ] bloc avec block entity : inscription dans le tick (`getTicker`). Cas du réacteur : le tick du contrôleur existe déjà.
   - À éviter pour des blocs très nombreux (minerais) : les minerais ne sont probablement pas des sources de gaz.
 - [ ] Ce registre ne concerne que les **blocs**. Les entités irradiées sont gérées à part (tâche 2).
 - [ ] Avant la sortie : retirer `RADIATION_SOURCE` de l'onglet créatif ; il reste utilisable par `/setblock` et `/give`.

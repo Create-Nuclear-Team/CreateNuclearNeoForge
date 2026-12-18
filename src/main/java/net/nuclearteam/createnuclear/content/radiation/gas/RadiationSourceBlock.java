@@ -3,7 +3,6 @@ package net.nuclearteam.createnuclear.content.radiation.gas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -20,13 +19,11 @@ import net.minecraft.world.phys.BlockHitResult;
  * called on every state change of the block), onRemove (removal). Sources are saved
  * by the manager (SavedData).
  * <p>
- * The scheduled tick that re-registers every second has been redundant since then: it acts as a
- * migration for prototype worlds (sources not yet in the save) and costs nothing (same strength =
- * no write). To be decided in task 5, together with the registration of emitters.
+ * Declared in {@code RadiationEmitters} (see {@code CNBlocks}): the manager reads {@link #STRENGTH}
+ * from there on every update.
  */
 public class RadiationSourceBlock extends Block {
     public static final IntegerProperty STRENGTH = IntegerProperty.create("strength", 1, RadiationGasBlock.MAX_CONCENTRATION);
-    private static final int REFRESH_TICKS = 20;
 
     public RadiationSourceBlock(Properties properties) {
         super(properties);
@@ -42,14 +39,7 @@ public class RadiationSourceBlock extends Block {
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         if (level instanceof ServerLevel server) {
             RadiationGasManager.get(server).setSource(server, pos, state.getValue(STRENGTH));
-            server.scheduleTick(pos, this, REFRESH_TICKS);
         }
-    }
-
-    @Override
-    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        RadiationGasManager.get(level).setSource(level, pos, state.getValue(STRENGTH));
-        level.scheduleTick(pos, this, REFRESH_TICKS);
     }
 
     @Override

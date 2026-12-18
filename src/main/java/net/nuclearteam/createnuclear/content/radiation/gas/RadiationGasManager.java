@@ -19,6 +19,8 @@ import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent;
 import net.nuclearteam.createnuclear.CreateNuclear;
+import net.nuclearteam.createnuclear.api.radiation.RadiationEmitter;
+import net.nuclearteam.createnuclear.api.radiation.RadiationEmitters;
 import net.nuclearteam.createnuclear.content.radiation.telemetry.GasTelemetry;
 import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTelemetry;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
@@ -78,9 +80,9 @@ public class RadiationGasManager extends SavedData {
     /**
      * Declares a source at this position, or updates its strength if it already exists.
      * The cloud keeps its progress (its current reach) from one call to the next.
-     * Only writes to disk when something changes: a repeated call with the same strength
-     * (scheduled tick of {@link RadiationSourceBlock}) costs nothing.
-     *
+     * Only marks the save when something changes: a repeated call with the same strength
+     * ({@link #update} calls it for every loaded source) costs nothing.
+     * <p>
      * Telemetry: {@code source added} for a new source, {@code strength changed} otherwise.
      *
      * @param level    level of the manager, only used to locate the telemetry subject
@@ -161,8 +163,9 @@ public class RadiationGasManager extends SavedData {
     }
 
     /**
-     * Advances all clouds and rebuilds the concentration map.
-     * Marks the manager for saving if a source was removed or if a progress changed.
+     * Reads the strength of each source from {@link RadiationEmitters}, advances all clouds and rebuilds
+     * the concentration map.
+     * Marks the manager for saving if a source was removed, or if a strength or a progress changed.
      */
     private void update(ServerLevel level) {
         // No source and the map is already empty: nothing to compute or clear
@@ -194,14 +197,20 @@ public class RadiationGasManager extends SavedData {
                 continue;
             }
 
-            // Safety net: the block disappeared without going through onRemove (external edit, regenerated chunk...)
-            // => ghost source, otherwise saved forever. WIP: replaced by RadiationEmitters (task 5).
-            if (!(level.getBlockState(origin).getBlock() instanceof RadiationSourceBlock)) {
+            // Safety net: the block here no longer emits (gone without going through onRemove: external edit,
+            // regenerated chunk... or not declared anymore) => ghost source, otherwise saved forever.
+            BlockState state = level.getBlockState(origin);
+            RadiationEmitter emitter = RadiationEmitters.get(state);
+            if (emitter == null) {
                 it.remove();
                 changed = true;
                 GasTelemetry.onSourceRemoved(level, origin, cloud.getStrength(), "block_missing");
                 continue;
             }
+
+            // Strength read on every update: it may change without a block change (reactor heat).
+            // Safe while iterating: the source exists, so setSource does not add an entry to the map.
+            setSource(level, origin, emitter.getStrength(level, origin, state));
 
             // Timed alone: cost of the search + merge of this cloud
             long cloudStart = recording ? System.nanoTime() : 0L;

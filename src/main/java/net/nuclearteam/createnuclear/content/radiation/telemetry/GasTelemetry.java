@@ -84,7 +84,8 @@ public final class GasTelemetry {
      * A source was removed.
      *
      * @param reason {@code block_removed} (normal removal) or {@code block_missing} (block gone without
-     *               going through {@code onRemove}: external edit, regenerated chunk...)
+     *               going through {@code onRemove}: external edit, regenerated chunk... or not declared in
+     *               {@code RadiationEmitters} anymore)
      */
     public static void onSourceRemoved(ServerLevel level, BlockPos pos, int strength, String reason) {
         Telemetry.info(RadiationCategory.GAS)

@@ -57,6 +57,7 @@ import static com.simibubi.create.foundation.data.CreateRegistrate.casingConnect
 import static com.simibubi.create.foundation.data.ModelGen.customItemModel;
 import static com.simibubi.create.foundation.data.TagGen.axeOrPickaxe;
 import static com.simibubi.create.foundation.data.TagGen.pickaxeOnly;
+import static net.nuclearteam.createnuclear.api.radiation.RadiationEmitters.radiationEmitter;
 
 public class CNBlocks {
 
@@ -626,6 +627,7 @@ public class CNBlocks {
         .initialProperties(SharedProperties::stone)
         .properties(p -> p.mapColor(MapColor.COLOR_GREEN).lightLevel(state -> 7))
         .blockstate((c, p) -> p.simpleBlock(c.getEntry(), p.models().cubeAll(c.getName(), p.modLoc("block/raw_uranium_block"))))
+        .transform(radiationEmitter((level, pos, state) -> state.getValue(RadiationSourceBlock.STRENGTH)))
         .simpleItem()
         .register();
 
