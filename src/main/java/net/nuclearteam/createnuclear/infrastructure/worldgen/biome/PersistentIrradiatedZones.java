@@ -1,5 +1,6 @@
 package net.nuclearteam.createnuclear.infrastructure.worldgen.biome;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -9,15 +10,28 @@ import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.nuclearteam.createnuclear.CreateNuclear;
+import net.nuclearteam.createnuclear.content.radiation.gas.GasOverlapMode;
+import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
+/**
+ * Areas irradiated by explosions, one instance per dimension, saved with it.
+ * <p>
+ * Two lists: the chunks whose biome was changed and not restored since, and the zone of each explosion, which
+ * gives the radiation rate. A zone only acts on the chunks of the first list.
+ */
 public class PersistentIrradiatedZones extends SavedData {
     private static final String DATA = String.join("_", CreateNuclear.MOD_ID, "irradiated", "zones");
 
+    /** Chunks whose biome was irradiated; removed when the biome is restored. */
     private final Set<ChunkPos> chunks = new HashSet<>();
+    /** One zone per explosion. Empty in a world whose explosions are older than the zones. */
+    private final List<IrradiatedZone> zones = new ArrayList<>();
 
     public static PersistentIrradiatedZones get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(factory(), DATA);
@@ -44,6 +58,26 @@ public class PersistentIrradiatedZones extends SavedData {
         if (chunks.remove(pos)) setDirty();
     }
 
+    /** Adds the zone of an explosion. It only acts on the chunks still irradiated (see {@link #getRate}). */
+    public void addZone(IrradiatedZone zone) {
+        zones.add(zone);
+        setDirty();
+    }
+
+    /**
+     * Radiation rate of the explosion zones at this position, combined like the gas ({@code gas_overlap_mode}:
+     * max or sum).
+     *
+     * @return 0 outside every zone, or in a chunk whose biome was restored
+     */
+    public double getRate(BlockPos pos) {
+        if (zones.isEmpty() || !chunks.contains(new ChunkPos(pos))) return 0;
+        GasOverlapMode mode = CNConfigs.server().radiation.gasOverlapMode.get();
+        double rate = 0;
+        for (IrradiatedZone zone : zones) rate = mode.combine(rate, zone.rateAt(pos));
+        return rate;
+    }
+
     public static PersistentIrradiatedZones load(CompoundTag nbt, HolderLookup.Provider registries) {
         PersistentIrradiatedZones data = new PersistentIrradiatedZones();
         data.readFrom(nbt);
@@ -59,6 +93,9 @@ public class PersistentIrradiatedZones extends SavedData {
 
             chunks.add(new ChunkPos(e.getInt("x"), e.getInt("z")));
         });
+        zones.clear();
+        ListTag zoneList = nbt.getList("zones", Tag.TAG_COMPOUND);
+        zoneList.forEach(tag -> zones.add(IrradiatedZone.load((CompoundTag) tag)));
     }
 
     @Override
@@ -71,6 +108,11 @@ public class PersistentIrradiatedZones extends SavedData {
             list.add(e);
         });
         nbt.put("chunks", list);
+
+        ListTag zoneList = new ListTag();
+        zones.forEach(zone -> zoneList.add(zone.save()));
+        nbt.put("zones", zoneList);
+
         return nbt;
     }
 }

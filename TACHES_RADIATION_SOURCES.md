@@ -17,7 +17,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | 2. Effet Irradié : accumulation et contagion | **Parties 1, 2 et 3 faites** : courbe sigmoïde, débits, dose accumulée, rémanence, paquets de dose, nouvelle résistance, entités sources avec plafond de contagion, mutants adaptés | Tester l'équilibrage en jeu ; murs avec la tâche 4 |
 | 3. Équilibrage | **Télémétrie étapes 1 à 4 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion), 2 bugs corrigés | Étape 5 (conséquences), réglages et config |
 | 4. Blocage par les blocs | **Fait le 11-12/12/2026** : data map, gaz en Dijkstra, cache des nuages stables, murs des entités sources, télémétrie (cache, invalidations, `blocked`) | Tests faits. Questions à trancher (autres membres de l'équipe) : zones après explosion, valeur de base, valeurs de départ restantes, carte fusionnée |
-| 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Inscription des blocs avec block entity et réacteur, puis zones après explosion |
+| 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Zones après explosion : première étape faite (débit selon la distance), reste l'évolution dans le temps, à trancher ; réacteur en fonctionnement reporté |
 | 6. Affichage et commandes | Particules de debug provisoires seulement | — |
 | 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches | Lecture adaptée au débit (tâche 2) ; revoir les seuils en jeu, recette |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
@@ -393,6 +393,8 @@ Aujourd'hui, seul `RadiationSourceBlock` émet. Même principe que `ItemRodTypes
 
 #### Cas du réacteur multibloc
 
+**Reporté** (18/12/2026) : le réacteur en fonctionnement n'émet pas pour l'instant, les zones après explosion passent avant. Attendent avec lui : l'inscription des blocs avec block entity, l'épicentre et les points de départ du nuage.
+
 - [ ] **Seul `REACTOR_CONTROLLER` est déclaré émetteur** : il représente tout le réacteur.
 - [ ] **Épicentre** : le centre du multibloc. **Points de départ** : les blocs d'air collés à l'extérieur de la structure (cf. `multiblockBounds` dans `ReactorMeltdownExecutor`).
 - [ ] Son `RadiationEmitter` lit `ReactorControllerBlockEntity` :
@@ -402,19 +404,49 @@ Aujourd'hui, seul `RadiationSourceBlock` émet. Même principe que `ItemRodTypes
 - [ ] Config serveur (`CRadiation`) : dose et portée en fonctionnement normal, seuil de surchauffe de la fuite, force maximale de la fuite.
 - [ ] Le réacteur **ne dépend pas** de la tâche 4 : son blindage est défini par son émetteur. Limite acceptée : casser un casing ne crée pas de fuite localisée (ça désassemble le réacteur).
 
-#### Zones irradiées après une explosion (décidé : piste B)
+#### Zones irradiées après une explosion (décidé : zone calculée, aucun bloc posé) — première étape faite
 
-Aujourd'hui, l'explosion change le biome en `Irradiated Land` dans un rayon de `size × 30` (`BiomeIrradiationService.circularArea`), les chunks touchés sont gardés dans `PersistentIrradiatedZones`, et la radiation vient de la valeur du biome (25) : la même partout dans la zone.
+But : une radiation qui varie dans la zone, et une zone qui évolue avec le temps. Avant, la radiation venait seulement du biome `Irradiated Land` : un débit de 2,5 (25 × `biome_rate_factor` 0,1), le même partout. Piste écartée : un bloc air custom posé dans le biome (des millions de blocs, envoyés à tous les joueurs).
 
-But : une radiation qui varie dans la zone, et une zone qui peut grandir ou rétrécir avec le temps. Piste écartée : un bloc air custom posé dans le biome (des millions de blocs, envoyés à tous les joueurs).
+##### Fait (18/12/2026)
 
-- [ ] Source « zone » stockée dans le `SavedData` : centre, rayon, force, date de l'explosion. Aucun bloc posé. `PersistentIrradiatedZones` peut porter ces données.
-- [ ] `ReactorMeltdownExecutor.triggerExplosion` crée cette zone, en plus du changement de biome.
-- [ ] Dose en un point = force × `proximité(d)` (courbe de la tâche 2), calculée directement à partir de la distance au centre, sans propagation. Blocage par les murs : à trancher (tâche 4).
-- [ ] Évolution dans le temps (la zone grandit ou rétrécit, sa force baisse) calculée à partir de l'heure de jeu, même chunks déchargés. Paramètres dans la config.
-- [ ] Le biome reste pour l'ambiance ; la dose vient de la zone. Ne pas l'additionner en double avec la valeur du biome `Irradiated Land` dans `RadiationRegistry`.
-- [ ] Les zones participent aux modes `max` / `sum` et alimentent la dose accumulée comme les autres sources.
-- [ ] Restauration du biome (`BiomeIrradiationService.restoreArea`) : retirer la zone pour ce chunk en même temps que de `PersistentIrradiatedZones`.
+- [x] **Zone sauvegardée** : `IrradiatedZone` (centre, rayon, force, date de l'explosion), dans `PersistentIrradiatedZones`. Créée par `ReactorMeltdownExecutor.triggerExplosion`, en plus du changement de biome, avec le même rayon (`size × 30`).
+- [x] **Débit selon la distance** : force × `proximité(d / rayon)`, même courbe que le gaz, sans propagation. Force 25 (`IrradiatedZone.DEFAULT_STRENGTH`, constante de dev) : ~25 au centre, 7,5 à mi-rayon, 2,5 au bord (comme le biome seul). Distance horizontale : la zone couvre toute la hauteur, comme le biome, donc aussi les mines sous le cratère.
+- [x] **Pas de double comptage** : `BiomeRadiation.getRate` donne le débit de la zone, ou celui du biome s'il n'y a pas de zone, jamais les deux. Lu par la dose accumulée et par le compteur Geiger. `biome_rate_factor` ne s'applique pas aux zones.
+- [x] **Plusieurs zones** : combinées entre elles selon `gas_overlap_mode` (`max` / `sum`). Leur débit s'ajoute aux autres sources et alimente la dose accumulée.
+- [x] **Chunk restauré** : la zone n'agit que sur les chunks encore irradiés, donc elle s'arrête dans un chunk restauré.
+
+##### Tests validés (18/12/2026, sessions `2026-12-18_20-47-51` et `2026-12-18_20-49-42`)
+
+- [x] Du bord au centre : `biome` passe de 2,5 à 18,2 puis 24,8, sans saut à la jonction entre la zone et le biome seul.
+- [x] Relance du monde : même débit au même endroit (18,6681 avant et après).
+- [x] Chunk restauré près du centre : 24,6 avant, aucun gain après.
+- [x] Mobs : ils reçoivent aussi la zone (2,5 à 3,4 près du bord).
+- [x] Compteur Geiger : vérifié en jeu.
+
+##### Reste à faire
+
+- [ ] **Évolution dans le temps**, calculée à partir de l'heure de jeu et de la date de l'explosion, donc juste même après un déchargement des chunks. Attend la question ci-dessous.
+- [ ] **Nettoyage des zones restaurées** : une zone reste dans la sauvegarde même quand tous ses chunks sont restaurés. Si une autre explosion irradie à nouveau un de ces chunks, l'ancienne zone y redevient active (débit doublé en mode `sum`).
+- [ ] **Explosion sur un sol déjà irradié** : `BiomeIrradiationService.circularArea` s'arrête tout de suite si le biome au centre est déjà irradié, donc aucun chunk n'est ajouté. La zone est quand même créée, mais elle n'agit que sur les chunks déjà enregistrés :
+  - une deuxième explosion ne change rien au-delà des chunks de la première (ni biome, ni débit) ;
+  - dans un biome irradié sans chunk enregistré (`/fillbiome`, par exemple), la zone n'a aucun effet : le débit reste celui du biome (2,5).
+  - Piste : retirer cet arrêt, pour que les chunks du rayon soient toujours convertis et enregistrés. À faire avec le nettoyage des zones restaurées.
+
+##### Questions à trancher
+
+Les recommandations sont des propositions, pas des décisions.
+
+- [ ] **Comment la zone évolue-t-elle avec le temps ?**
+  - A. la force baisse, le rayon reste fixe : simple, et le biome affiché correspond toujours à la zone ;
+  - B. le rayon rétrécit aussi : plus visible, mais il faut restaurer le biome petit à petit, y compris dans les chunks déchargés ;
+  - Recommandation : A.
+- [ ] **En combien de temps, et jusqu'où ?** Durée de la baisse, et valeur finale : 0, ou un minimum qui oblige à restaurer le biome. Attention : `BiomeRadiation` reprend la valeur du biome (2,5) quand la zone donne 0. À mettre dans la config serveur.
+- [ ] **Blocage par les murs** : voir « Zones après explosion » dans les questions de la tâche 4.
+
+##### Tests à faire
+
+- [ ] **Ancien monde déjà irradié** (explosion d'avant les zones) : le monde se charge sans erreur, et `biome` vaut 2,5 partout dans la zone irradiée.
 
 ### 6. Affichage et commandes — provisoire seulement
 

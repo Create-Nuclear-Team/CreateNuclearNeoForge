@@ -131,7 +131,7 @@ public final class RadiationTelemetry {
      * Rates are before resistance; gains are the dose actually added this tick.
      *
      * @param items        rate of the carried items ({@code item_rate_factor} applied)
-     * @param biome        rate of the biome ({@code biome_rate_factor} applied)
+     * @param biome        rate of the place: explosion zone, or biome ({@code biome_rate_factor} applied)
      * @param gas          radioactive gas rate
      * @param contact      contact rate (uranium fluid, campfire, fan, pipe leak)
      * @param entity       contagion rate received from irradiated entities, before the contagion cap

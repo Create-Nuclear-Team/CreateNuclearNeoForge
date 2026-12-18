@@ -27,6 +27,7 @@ import net.nuclearteam.createnuclear.*;
 import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
 import net.nuclearteam.createnuclear.api.radiation.IRadiationSource;
 import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
+import net.nuclearteam.createnuclear.content.radiation.BiomeRadiation;
 import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
 import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
@@ -324,7 +325,7 @@ public class RadiationCapability {
 
         CRadiation config = CNConfigs.server().radiation;
         ResourceKey<Biome> biomeKey = level.getBiome(entity.blockPosition()).unwrapKey().orElse(null);
-        double biomeRate = getRawBiomeRadiation(biomeKey) * config.biomeRateFactor.get();
+        double biomeRate = level instanceof ServerLevel server ? BiomeRadiation.getRate(server, entity.blockPosition(), biomeKey) : 0;
         double gasRate = getGasRate(entity, level);
 
         // getExistingData for mobs: getData would create and save an attachment on every living entity of the
@@ -444,11 +445,6 @@ public class RadiationCapability {
         radiation += getStackRadiation(entity.getMainHandItem(), entity);
         radiation += getStackRadiation(entity.getOffhandItem(), entity);
         return radiation;
-    }
-
-    private static double getRawBiomeRadiation(ResourceKey<Biome> biomeKey) {
-        if (biomeKey == null) return 0;
-        return RadiationRegistry.getRadiation(biomeKey, null);
     }
 
     // ------------------------------------------------------------------ immunity and resistance

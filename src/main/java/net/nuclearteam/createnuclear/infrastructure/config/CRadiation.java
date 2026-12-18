@@ -80,7 +80,8 @@ public class CRadiation extends ConfigBase {
                 + "Example with 0.25: a rate of 14.8 (1 block from a strength 15 source) reaches 50 in ~14 s.";
         static String itemRateFactor = "Radiation rate per point of item radiation (registry values: a uranium rod is 100, "
                 + "raw uranium 3 per item). 0.02 => one uranium rod gives a rate of 2.";
-        static String biomeRateFactor = "Radiation rate per point of biome radiation (Irradiated Land is 25). 0.1 => rate 2.5.";
+        static String biomeRateFactor = "Radiation rate per point of biome radiation (Irradiated Land is 25). 0.1 => rate 2.5.\n"
+                + "Not used inside the zone of an explosion, which has its own rate.";
         static String maxDose = "Maximum accumulated dose. Keep it above radiation_level_3, so that every source can still "
                 + "give Radiation IV. Bounds the recovery time after a long stay in an irradiated area: "
                 + "with 75 and decay_per_second 0.5, below Radiation IV in ~50 s and back to 0 in ~150 s (after decay_delay).";

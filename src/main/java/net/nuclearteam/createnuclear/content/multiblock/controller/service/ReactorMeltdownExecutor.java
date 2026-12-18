@@ -17,6 +17,8 @@ import net.nuclearteam.createnuclear.foundation.utility.CreateNuclearLang;
 import net.nuclearteam.createnuclear.foundation.utility.NotifyUtil;
 import net.nuclearteam.createnuclear.infrastructure.worldgen.biome.BiomeIrradiationService;
 import net.nuclearteam.createnuclear.infrastructure.worldgen.biome.CNBiomes;
+import net.nuclearteam.createnuclear.infrastructure.worldgen.biome.IrradiatedZone;
+import net.nuclearteam.createnuclear.infrastructure.worldgen.biome.PersistentIrradiatedZones;
 import org.jetbrains.annotations.Nullable;
 
 public class ReactorMeltdownExecutor implements IExplosionService {
@@ -42,8 +44,11 @@ public class ReactorMeltdownExecutor implements IExplosionService {
         level.destroyBlock(controllerPos, false);
         Mods.SABLE.executeIfInstalled(() -> () -> destroyMultiblockStructure(level, multiblockBounds));
 
-        BiomeIrradiationService.circularArea(level, globalPos, CNBiomes.Irradiated.PLAIN, (int) (size * 30));
-
+        int irradiatedRadius = (int) (size * 30);
+        BiomeIrradiationService.circularArea(level, globalPos, CNBiomes.Irradiated.PLAIN, irradiatedRadius);
+        PersistentIrradiatedZones.get(level).addZone(
+                new IrradiatedZone(globalPos, irradiatedRadius, IrradiatedZone.DEFAULT_STRENGTH, level.getGameTime())
+        );
     }
 
     /**
