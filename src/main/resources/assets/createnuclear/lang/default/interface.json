@@ -104,5 +104,7 @@
   "createnuclear.command.radiation.info.last.biome": "- Last Biome: %s",
   "createnuclear.command.radiation.info.last.biome.unknown": "Unknown Biome",
 
-  "biome.createnuclear.irradiated_land": "Wasteland"
+  "biome.createnuclear.irradiated_land": "Wasteland",
+
+  "curios.identifier.geiger_counter": "Geiger Counter"
 }

@@ -68,7 +68,7 @@ public final class GeigerClientHandler {
                 // Without geiger_requires_item, the local player hears the radiation without any detector
                 if (config.geigerRequiresItem.get() && !GeigerExposure.holdsDetector(player)) continue;
             } else {
-                // Another player is only heard through a detector held in hand
+                // Another player is only heard through a detector held in hand or worn in a Curios slot
                 if (!GeigerExposure.holdsDetector(player) || player.distanceToSqr(localPlayer) > HEARING_RANGE * HEARING_RANGE) continue;
             }
 

@@ -1,4 +1,4 @@
-// 1.21.1	2026-12-10T14:12:01.196882	Registrate Provider for createnuclear [Registries, Data Maps, Recipes, Advancements, Loot Tables, Tags (blocks), Tags (enchantments), Tags (items), Tags (fluids), Tags (entity_types), generic_server_provider, Blockstates, Item models, Lang (en_us/en_ud), generic_client_provider]
+// 1.21.1	2026-12-19T14:33:03.3829284	Registrate Provider for createnuclear [Registries, Data Maps, Recipes, Advancements, Loot Tables, Tags (blocks), Tags (enchantments), Tags (items), Tags (fluids), Tags (entity_types), generic_server_provider, Blockstates, Item models, Lang (en_us/en_ud), generic_client_provider]
 0b2c76c9cff305eacfdfb57c4b703f94ca6dc903 assets/createnuclear/blockstates/autunite.json
 5d06bc544bcbeb7443178d66955bb5101cf696da assets/createnuclear/blockstates/autunite_pillar.json
 5b375444ac5057e63776f4991589c57824574b4a assets/createnuclear/blockstates/cut_autunite.json
@@ -50,8 +50,8 @@ b9c915389ea6cf8338d20c48e908591f8baa2108 assets/createnuclear/blockstates/small_
 643a4d44b491a84d0d26e1a8944dffc40e83ce14 assets/createnuclear/blockstates/thorium_ore.json
 de2884054a21315d8b167f64b206be331d388420 assets/createnuclear/blockstates/uranium.json
 4557f548df100ae1d05e3b5711797225f6a39673 assets/createnuclear/blockstates/uranium_ore.json
-9212fcb8dde42cface9b6d86d3c9e531c341838a assets/createnuclear/lang/en_ud.json
-47ff5609a9d5751f02658aaf3f9876c827f1e981 assets/createnuclear/lang/en_us.json
+eed9c12adf2ef180f15ee1d4c9c4721f40fec9bc assets/createnuclear/lang/en_ud.json
+13025c08ce087b029f6599569ae6d0ed3536af57 assets/createnuclear/lang/en_us.json
 a8495d2cd5e38213683becaf1c84b2852f8b06f5 assets/createnuclear/models/block/autunite_natural_0.json
 29394a22ee8655dc22ea51563411505fbcfd2dab assets/createnuclear/models/block/autunite_natural_1.json
 9e4f83de1ca7a9ab5363f43fc7c3f7f4ec6164d5 assets/createnuclear/models/block/autunite_natural_2.json
@@ -629,6 +629,8 @@ d534438c9314e8b014bf1796060dd801f4ef4d4e data/createnuclear/tags/item/fuel.json
 53e435b1776a11737c64eac604fda6cd48acfc4e data/createnuclear/tags/item/stone_types/autunite.json
 35133e95f1c8fdd7a1c21afcc231fc0bffefb9a8 data/createnuclear/tags/item/thorium_ores.json
 d8d6ad7a4fc31fd68a98b368207c359fb610f417 data/create/tags/block/safe_nbt.json
+e69731c0de48ddff8161a23fd495c6a673a898e6 data/curios/tags/item/belt.json
+e69731c0de48ddff8161a23fd495c6a673a898e6 data/curios/tags/item/geiger_counter.json
 75f0600da4891d0f4a3329fb44cac6c4945a0b49 data/c/tags/block/glass_blocks.json
 1fd17be1d553e7ddf20494ee1e98084f02137cc8 data/c/tags/block/ores.json
 925cb97bc13b3122fe17e59ff3ec2fe4d1eaacd5 data/c/tags/block/ores/lead.json

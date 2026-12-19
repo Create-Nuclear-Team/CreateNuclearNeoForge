@@ -102,8 +102,8 @@ public class CRadiation extends ConfigBase {
                 + "With 3: 3 blocks for Radiation I, 12 blocks for Radiation IV.";
         static String geigerEnabled = "Enable the Geiger counter clicks heard by players exposed to radiation.";
         static String geigerRequiresItem = "When enabled, a player only hears the clicks while holding an item of the "
-                + "createnuclear:geiger_detectors item tag in the main hand or offhand (the Geiger Counter by default).\n"
-                + "Nearby players (16 blocks) also hear the clicks of a held detector. "
+                + "createnuclear:geiger_detectors item tag in the main hand, offhand or a Curios slot (the Geiger Counter by default).\n"
+                + "Nearby players (16 blocks) also hear the clicks of a held or worn detector. "
                 + "When disabled, every player hears their own exposure, without a detector.";
         static String geigerCountsItems = "When enabled, radioactive items in the inventory also make the Geiger counter click.\n"
                 + "Only affects the sound: items still apply the Irradiated effect either way.";

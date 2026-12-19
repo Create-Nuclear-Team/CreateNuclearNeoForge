@@ -53,6 +53,7 @@ public class CreateNuclearDatagen {
         generator.addProvider(event.includeClient(), CNSoundEvents.provider(generator));
         generator.addProvider(event.includeServer(), new CNDamageTypeTagsProvider(output, lookupProvider, existingFileHelper));
         generator.addProvider(event.includeServer(), new CNRadiationBlockingProvider(output, lookupProvider));
+        generator.addProvider(event.includeServer(), new CNCuriosProvider(output, lookupProvider, existingFileHelper));
 
         if (event.includeServer()) {
             CNRecipeProvider.registerAllProcessing(generator, output, lookupProvider);

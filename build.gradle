@@ -206,6 +206,10 @@ repositories {
         url = "https://jitpack.io" // KubeJS runtime dependency
         content { includeGroup "com.github.rtyley" }
     }
+    maven {
+        name = "Illusive Soulworks maven"
+        url = "https://maven.theillusivec4.top/"
+    }
 }
 
 dependencies {
@@ -251,6 +255,13 @@ dependencies {
     compileOnly("maven.modrinth:tfmg-community-edition:${tfmg_version}"){ transitive = false }
     if (project.enable_tfmg.toBoolean()) {
         runtimeOnly("maven.modrinth:tfmg-community-edition:${tfmg_version}"){ transitive = false }
+    }
+
+    // Compile against only the API artifact
+    compileOnly ("top.theillusivec4.curios:curios-neoforge:${curios_version}:api")
+    if (project.enable_curios.toBoolean()) {
+        // Use the full Curios API jar at runtime
+        runtimeOnly ("top.theillusivec4.curios:curios-neoforge:${curios_version}")
     }
 
     switch (recipe_viewer.toLowerCase(Locale.ROOT)) {

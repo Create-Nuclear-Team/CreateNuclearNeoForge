@@ -1,0 +1,8 @@
+{
+  "icon": "createnuclear:item/equipement/empty_geiger_counter",
+  "order": 185,
+  "size": 1,
+  "validators": [
+    "curios:tag"
+  ]
+}

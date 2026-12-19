@@ -18,6 +18,7 @@ import net.nuclearteam.createnuclear.CNTags.CNItemTags;
 import net.nuclearteam.createnuclear.CNTags.CNBlockTags;
 import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
 import net.nuclearteam.createnuclear.CreateNuclear;
+import top.theillusivec4.curios.api.CuriosTags;
 
 public class CreateNuclearRegistrateTags {
     public static void addGenerators() {
@@ -55,6 +56,16 @@ public class CreateNuclearRegistrateTags {
 
     private static void genItemTags(RegistrateTagsProvider<Item> provIn) {
         CreateTagsProvider<Item> prov = new CreateTagsProvider<>(provIn, Item::builtInRegistryHolder);
+
+        // On purpose: detectors also fit in the Curios belt slot, when another mod adds one
+        prov.tag(CuriosTags.BELT)
+                .addTag(CNItemTags.GEIGER_DETECTORS.tag)
+        ;
+
+        // Dedicated slot, declared in CNCuriosProvider
+        prov.tag(CuriosTags.createItemTag(CNCuriosProvider.GEIGER_SLOT))
+                .addTag(CNItemTags.GEIGER_DETECTORS.tag)
+        ;
 
         for (CNItemTags tag : CNItemTags.values()) {
             if (tag.alwaysDatagen) {

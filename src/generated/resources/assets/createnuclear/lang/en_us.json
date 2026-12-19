@@ -321,6 +321,7 @@
   "createnuclear.tooltip.rodTimer": "Rod Duration: %d tick",
   "createnuclear.tooltip.statRod": "Rod Stat Pattern:",
   "createnuclear.tooltip.typeRod": "Rod Type: %s",
+  "curios.identifier.geiger_counter": "Geiger Counter",
   "death.attack.fan_radiation": "%1$s died from radiation blast",
   "death.attack.radiation": "%1$s died from radiation",
   "effect.createnuclear.iodine": "Iodine",

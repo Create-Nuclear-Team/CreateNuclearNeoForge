@@ -11,6 +11,8 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.nuclearteam.createnuclear.CNAttachmentTypes;
 import net.nuclearteam.createnuclear.CNTags.CNItemTags;
 import net.nuclearteam.createnuclear.CreateNuclear;
+import net.nuclearteam.createnuclear.compat.Mods;
+import net.nuclearteam.createnuclear.compat.curios.CuriosCompat;
 import net.nuclearteam.createnuclear.content.radiation.BiomeRadiation;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
@@ -28,8 +30,8 @@ import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
  * ({@code biome_rate_factor}, {@code item_rate_factor}). The rate is read as a percentage of
  * the reference rate (0..100 %, see {@link RadiationGasExposure#exposurePercent}).
  * <p>
- * With {@code geiger_requires_item}, the reading is 0 unless a detector is held in either hand: no
- * sync traffic for players who do not use the counter, and nearby players only hear an actual device.
+ * With {@code geiger_requires_item}, the reading is 0 unless a detector is held in either hand or worn
+ * in a Curios slot (see {@link #holdsDetector}): no sync traffic for players who do not use the counter, and nearby players only hear an actual device.
  * <p>
  * Kept apart from {@link RadiationCapability#tickRadiation}, which skips immune players: the counter
  * still has to work for them.
@@ -57,10 +59,15 @@ public final class GeigerExposure {
         player.syncData(CNAttachmentTypes.RADIATION);
     }
 
-    /** True if the player holds an item of the {@code createnuclear:geiger_detectors} tag in either hand. */
+    /**
+     * True if the player has an item of the {@code createnuclear:geiger_detectors} tag in either hand,
+     * or in any Curios slot when Curios is installed.
+     */
     public static boolean holdsDetector(Player player) {
         return player.getMainHandItem().is(CNItemTags.GEIGER_DETECTORS.tag)
-            || player.getOffhandItem().is(CNItemTags.GEIGER_DETECTORS.tag);
+            || player.getOffhandItem().is(CNItemTags.GEIGER_DETECTORS.tag)
+            || (Mods.CURIOS.isLoaded() && CuriosCompat.isEquipped(player, CNItemTags.GEIGER_DETECTORS.tag))
+            ;
     }
 
     /**
