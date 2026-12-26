@@ -18,7 +18,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | 3. Équilibrage | **Télémétrie étapes 1 à 5 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion, conséquences), 2 bugs corrigés | Étape 6 (notes de réglage), réglages et config |
 | 4. Blocage par les blocs | **Fait le 11-12/12/2026** : data map, gaz en Dijkstra, cache des nuages stables, murs des entités sources, télémétrie (cache, invalidations, `blocked`) | Tests faits. Questions à trancher (autres membres de l'équipe) : zones après explosion, valeur de base, valeurs de départ restantes, carte fusionnée |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Zones après explosion : première étape faite (débit selon la distance), reste l'évolution dans le temps, à trancher ; réacteur en fonctionnement reporté |
-| 6. Affichage et commandes | Particules de debug provisoires seulement | — |
+| 6. Affichage et commandes | **Commencé le 26/12/2026** : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact) ; particules de debug provisoires | Sous-étape 2c (effet appliqué, détail du lieu) ou mode invisible (particules), puis mode visible |
 | 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches, lecture adaptée au débit (tâche 2), zones d'explosion lues, emplacement Curios (19/12/2026) | Revoir les seuils en jeu, recette |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
 
@@ -515,7 +515,7 @@ Les recommandations sont des propositions, pas des décisions.
 - [ ] **Ancien monde déjà irradié** (explosion d'avant les zones) : le monde se charge sans erreur, et `biome` vaut 2,5 partout dans la zone irradiée.
 - [ ] Quand ils seront faits : évolution des zones dans le temps (y compris après déchargement des chunks), nettoyage des zones restaurées, deuxième explosion sur un sol déjà irradié, réacteur en fonctionnement et proche de l'explosion.
 
-### 6. Affichage et commandes — provisoire seulement
+### 6. Affichage et commandes — en cours
 
 #### Fait
 
@@ -523,20 +523,58 @@ Les recommandations sont des propositions, pas des décisions.
 - [x] **`/cn radiationInfo <cibles>`**, avec la tâche 2 :
   - bug corrigé : `target.getData(...)` créait l'attachement `RADIATION` sur chaque entité ciblée (tableaux, cadres, porte-armures, objets au sol), qui était ensuite sauvegardé. `getExistingData` / `hasData` utilisés, « aucune donnée » affiché ;
   - affiche la dose accumulée et le palier, le délai avant la redescente, la radiation des items, le débit de contact, le débit et le plafond de la contagion reçue (valeurs en `%s`, `%d` n'étant pas supporté par les traductions).
+- [x] **Commandes rangées sous `/cn radiation ...`** (26/12/2026) : `/cn radiation gas [pos]`, `/cn radiation gas profile <force>`, `/cn radiation info <cibles>`, regroupées dans `RadiationCommand`, admins seulement. `visible on|off` viendra s'y ajouter.
+  - **Anciens noms gardés en alias** (`/cn radiationGas`, `/cn radiationInfo`), à retirer plus tard. Le même arbre est construit une deuxième fois (`register(String literal)` dans `RadiationGasCommand` et `RadiationInfoCommand`), et non par un `redirect` de Brigadier : une redirection ne lance pas l'`executes` de la cible quand la commande s'arrête sur l'alias, donc `/cn radiationGas` sans argument ne ferait rien.
+  - Les sections plus haut gardent les anciens noms : elles décrivent ce qui a été fait à l'époque.
+  - Testé en jeu : nouvelles commandes (`gas`, `gas ~ ~ ~`, `gas profile 15`, `info @s`), anciens noms, autocomplétion de `/cn radiation` (`gas`, `info`).
+- [x] **`/cn radiation info` complété** (26/12/2026), outil pour retrouver l'entité qui contamine un joueur (par exemple `@e[distance=..12]`) :
+  - **toute entité** : position et dimension ;
+  - **entité vivante**, même sans donnée : débit du gaz, débit du lieu (zone d'explosion ou biome, lu comme `tickRadiation`), résistance, protections (immunisé, adapté, invulnérable, sensible aux potions). Un mob irradié par le gaz ou le biome n'affiche donc plus seulement des zéros ;
+  - **filtre** `/cn radiation info <cibles> irradiated` : seulement les cibles avec une dose > 0 (ce sont aussi celles qui émettent) ; « No irradiated entity among N targets » si aucune ne reste.
+  - Bug trouvé à la vérification : `.executes(..., true)` placé hors du `then(literal("irradiated"))` remplaçait celui de l'argument, donc le filtre était toujours actif et `... irradiated` donnait « incomplete command ». Corrigé.
+  - Testé en jeu (logs du 26/12/2026) :
+    - `@e[distance=..12] irradiated` à côté d'un joueur en Radiation IV : seules les entités contaminées s'affichent (2 cochons, bibliothécaire, joueur), avec un plafond de contagion de 28,15 = 0,5 × la dose du joueur. La commande montre bien qui contamine qui. L'émission suit la redescente de la dose (force 8, portée 12 en IV ; 6 et 9 en III) ;
+    - `@e[distance=..12]` sans filtre : mobs et joueur à dose 0 affichés avec débits et protections, tableaux et objets au sol avec la position et « No radiation data » seulement ; avec `irradiated`, aucune ne reste (« among 8 targets ») ;
+    - `@e[type=minecraft:item]` avec et sans filtre, alias `/cn radiationInfo ... irradiated`.
+- [x] **Options d'affichage de `/cn radiation info`** (26/12/2026, sous-étape 2a) : sans option, affichage minimal (nom, position, dose et palier) ; des mots après les cibles ajoutent des groupes de lignes, dans n'importe quel ordre et combinables :
+
+  | Option | Contenu |
+  |---|---|
+  | `irradiated` | filtre : dose > 0 seulement |
+  | `rate` | débits par source (gaz, lieu, items × `item_rate_factor`, contact s'il est encore actif, entités), délai avant la redescente |
+  | `source` | contagion reçue (débit, plafond), contact (débit, ticks restants), émission |
+  | `effect` | résistance, protections |
+  | `place` | dernier biome |
+  | `all` | tous les groupes, sans le filtre |
+
+  - Lues dans un seul argument de texte (`greedyString`), avec autocomplétion du mot en cours (les mots déjà tapés ne sont plus proposés) : Brigadier ne sait pas enchaîner des littéraux optionnels dans n'importe quel ordre sans déclarer toutes les combinaisons. Mot inconnu : « Unknown option: … (valid: …) ».
+  - Les groupes s'affichent toujours dans le même ordre (`rate`, `source`, `effect`, `place`), quel que soit l'ordre tapé. Les détails ne concernent que les êtres vivants ; `rate` et `effect` s'affichent même sans donnée de radiation.
+  - Clé de langue `info.radiation` (radiation brute des items) retirée : la valeur est dans `rates`, déjà multipliée par `item_rate_factor`.
+  - Testé en jeu : affichage minimal, chaque option seule, `all`, deux options dans le désordre, mot inconnu, autocomplétion.
+- [x] **Débit total, tendance, porteur et origine du contact** (26/12/2026, sous-étape 2b) :
+  - `rate` ajoute le débit total (avant résistance), la variation de la dose par seconde et la tendance : palier suivant et temps pour l'atteindre (montée), temps avant 0 (baisse), temps avant le début de la baisse puis avant 0 (rémanence), « At max dose » au plafond avec un débit ;
+  - `source` ajoute le porteur qui fixe le plafond de contagion (nom et position, « none », « not loaded » s'il est dans une autre dimension ou un chunk déchargé) et l'origine du dernier contact le plus fort (`uranium_fluid`, `campfire`, `fan`, `pipe_leak`, « - » si inconnue) ;
+  - la commande ne recalcule rien : `tickRadiation` garde le débit total et la variation de la dose, `applyEntityContagion` l'UUID du porteur (mêmes fenêtres que le plafond), `applyContactRate` l'origine. Champs de debug, jamais sauvegardés ni synchronisés ; l'origine vaut « - » pendant au plus 10 ticks après une relance du monde. Un paquet de dose (potion, yellowcake) arrive hors du tick : il n'entre pas dans la variation par seconde.
+  - Testé en jeu (logs du 26/12/2026) :
+    - porteur : deux villageois contaminés affichent « Carrier: Dev at … », plafonds 37,50 = 0,5 × 75 et 29,64 (dose du joueur déjà en baisse) ; les autres « none » ou « No radiation data » ;
+    - origine : `uranium_fluid` (débit 10) dans le fluide, `campfire` (débit 4) sur le feu de camp ;
+    - tendance : montée sur le feu de camp (+1,00/s = 4 × 0,25, « Radiation 3 in 10.97 s »), rémanence (« Holding: decay in 9.40 s, 0 in 43.90 s », compte à rebours jusqu'à 0,20 s), baisse (« Decaying: 0 in 34.15 s » à −0,50/s), montée en zone d'explosion (+2,26/s = 9,04 × 0,25) ;
+    - « At max dose » : logique vue à 75 avec un débit de 11,25 (ligne `trend.max` choisie), mais avant le `runData` (clé brute). Texte traduit pas encore revu, non bloquant.
 
 #### Reste à faire
 
 - [ ] Mode invisible (par défaut) : particules dont la densité suit la concentration, envoyées par le serveur (StoC). Si le trafic réseau est trop lourd (voir les tests), synchroniser les concentrations proches du joueur et générer les particules côté client.
 - [ ] Commande admin `/cn radiation visible on|off`, qui n'agit que pour le joueur qui l'exécute.
 - [ ] Mode visible : **faux blocs** envoyés à ce joueur seulement (`ClientboundBlockUpdatePacket` avec `RadiationGasBlock`), renvoyés à chaque mise à jour (20 ticks) ; vrai état des blocs renvoyé au passage en mode invisible ou à la déconnexion.
-- [ ] Ranger les commandes sous `/cn radiation ...` : `/cn radiationGas` et `/cn radiationInfo` existent aujourd'hui à la racine de `/cn`.
-- [ ] **`/cn radiationInfo`** (outil pour retrouver l'entité qui contamine un joueur, par exemple `@e[distance=..12]`) :
-  - ajouter ce qui identifie encore un porteur : position, débit de gaz, résistance, état de protection (`isInvulnerable`, `isAffectedByPotions`). Aujourd'hui, un mob irradié par le biome ou le gaz peut afficher zéro partout alors qu'il contamine ses voisins ;
-  - filtre : n'afficher que les entités irradiées (ou sources).
+- [ ] Retirer les alias `/cn radiationGas` et `/cn radiationInfo` (dans `CNCommands`) quand plus personne ne les utilise.
+- [ ] **Sous-étape 2c** de `/cn radiation info` :
+  - `effect` : effet réellement appliqué et dégâts par coup après résistance ;
+  - `place` : détail du lieu (zone d'explosion : distance au centre, rayon, force ; sinon valeur brute du biome).
 - [ ] `RadiationGasBlock` ne sert plus qu'au rendu des faux blocs. Son `randomTick` de nettoyage peut être retiré quand plus aucun monde de test ne contient de gaz posé par le prototype.
 
 #### Tests à faire
 
+- [ ] `/cn radiation info @s rate` en restant dans une source jusqu'à `max_dose` (75) : le texte « At max dose » s'affiche (logique déjà vue, texte traduit pas encore).
 - [ ] Mesurer avec la télémétrie le trafic réseau des particules du mode invisible.
 - [ ] Mode visible : les faux blocs n'apparaissent que pour le joueur qui a lancé la commande, et le vrai état revient au passage en mode invisible et à la déconnexion.
 

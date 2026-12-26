@@ -14,7 +14,7 @@ package net.nuclearteam.createnuclear.content.radiation;
  * distance   0     3     5     8     10    11
  * proximity  0.99  0.80  0.30  0.11  0.10  0
  * </pre>
- * Pure computation (no level, no entity): also used by the {@code /cn radiationGas profile} command.
+ * Pure computation (no level, no entity): also used by the {@code /cn radiation gas profile} command.
  *
  * @param floor     value at the edge of the range (0..1): the area does not fade to zero before its edge
  * @param steepness how sharp the rise is around {@code center}; the higher, the more sudden. Must be > 0

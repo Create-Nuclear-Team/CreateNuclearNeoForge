@@ -27,20 +27,25 @@ import java.util.Locale;
  * <p>
  * Useful because the gas is invisible and does not exist as a block: F3 cannot read it.
  * <ul>
- *   <li>{@code /cn radiationGas}: block at the feet of whoever runs the command;</li>
- *   <li>{@code /cn radiationGas <x y z>}: given block (must be loaded);</li>
- *   <li>{@code /cn radiationGas profile <strength>}: theoretical profile of a source, distance by distance
+ *   <li>{@code /cn radiation gas}: block at the feet of whoever runs the command;</li>
+ *   <li>{@code /cn radiation gas <x y z>}: given block (must be loaded);</li>
+ *   <li>{@code /cn radiation gas profile <strength>}: theoretical profile of a source, distance by distance
  *       (proximity of the sigmoid curve, rate, exposure, gain per second, time to reach each Radiation level).</li>
  * </ul>
- * Hard-coded text (no translation key): debug command, to be moved later under
- * {@code /cn radiation ...} together with {@code visible on|off} (task 6).
+ * Also reachable under the old name {@code /cn radiationGas} (alias, see {@link CNCommands}).
+ * <p>
+ * Hard-coded text (no translation key): debug command.
  */
 public class RadiationGasCommand {
     private static final String POS = "pos";
     private static final String STRENGTH = "strength";
 
-    public static ArgumentBuilder<CommandSourceStack, ?> register() {
-        return Commands.literal("radiationGas")
+    /**
+     * @param literal name of the command node: {@code "gas"} under {@code /cn radiation} ({@link RadiationCommand}),
+     *                or {@code "radiationGas"} for the old alias
+     */
+    public static ArgumentBuilder<CommandSourceStack, ?> register(String literal) {
+        return Commands.literal(literal)
                 .requires(cs -> cs.hasPermission(2)) // admins only
                 // No argument: position of the command source (the player), rounded to the block
                 .executes(ctx -> run(ctx, BlockPos.containing(ctx.getSource().getPosition())))

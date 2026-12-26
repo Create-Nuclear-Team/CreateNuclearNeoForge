@@ -12,8 +12,12 @@ public class CNCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("cn")
             .requires(cs -> cs.hasPermission(0))
-            .then(RadiationInfoCommand.register())
-            .then(RadiationGasCommand.register())
+            .then(RadiationCommand.register())
+            // Old names, kept as aliases: same tree built a second time, not a Brigadier redirect
+            // (a redirect does not run the target's "executes" when the command ends on the alias,
+            // so "/cn radiationGas" alone would do nothing). To remove once nobody uses them anymore.
+            .then(RadiationInfoCommand.register("radiationInfo"))
+            .then(RadiationGasCommand.register("radiationGas"))
             .then(TelemetryCommand.register())
         ;
         LiteralCommandNode<CommandSourceStack> createNuclearRoot = dispatcher.register(root);

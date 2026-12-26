@@ -8,7 +8,7 @@ import net.nuclearteam.createnuclear.content.radiation.RadiationProximity;
  * Each constant is a complete preset; {@link #ACTIVE} is the one used by the game.
  * To try other values: add a preset, change {@link #ACTIVE}, restart the game
  * (hot swap does not recreate the constants of an already loaded enum), then compare with
- * {@code /cn radiationGas profile <strength>}.
+ * {@code /cn radiation gas profile <strength>}.
  * <p>
  * Whatever server admins should be able to tune will move to the config in task 3 (balancing).
  */

@@ -4,7 +4,8 @@ import java.util.Locale;
 
 /**
  * Where a radiation contagion comes from ({@code RadiationCapability.applyContactRate}, {@code applyEntityContagion}).
- * Only used by telemetry: every origin behaves the same in game.
+ * Only used by telemetry and the debug command ({@code /cn radiation info source}, last contact origin): every
+ * origin behaves the same in game.
  */
 public enum ContagionOrigin {
     /** An irradiated entity nearby ({@link RadiationEffect}). */

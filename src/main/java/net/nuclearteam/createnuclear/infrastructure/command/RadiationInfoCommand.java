@@ -1,92 +1,356 @@
 package net.nuclearteam.createnuclear.infrastructure.command;
 
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.createmod.catnip.lang.LangBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.biome.Biome;
 import net.nuclearteam.createnuclear.CNAttachmentTypes;
+import net.nuclearteam.createnuclear.content.radiation.BiomeRadiation;
+import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
+import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
 import net.nuclearteam.createnuclear.foundation.utility.CreateNuclearLang;
+import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
+import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
 
 import javax.annotation.Nullable;
-import java.util.Collection;
-import java.util.Locale;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
+/**
+ * Debug: {@code /cn radiation info <targets> [options...]} shows the radiation data of each target, to find which
+ * entity contaminates a player (for example {@code @e[distance=..12]}).
+ * <p>
+ * Without option, the display is minimal: name, position and dimension, accumulated dose and Radiation level
+ * ("no data" for an entity that was never irradiated). Options, after the targets, in any order and combinable
+ * (see {@link InfoOption}):
+ * <ul>
+ *   <li>{@code irradiated}: only the targets with a dose above 0, which are also the ones that emit (the emission
+ *       level comes from the dose);</li>
+ *   <li>{@code rate}: rate of each source (gas, place, items, contact, entities), total rate and dose change per
+ *       second, trend (time to the next level, or to 0) and delay before decay;</li>
+ *   <li>{@code source}: received contagion (rate and cap) and the carrier that sets the cap, last contact (origin,
+ *       rate and ticks left), emission as an entity source (strength and range);</li>
+ *   <li>{@code effect}: resistance and protection state (immune, adapted, invulnerable, affected by potions);</li>
+ *   <li>{@code place}: last biome;</li>
+ *   <li>{@code all}: every detail above, without the filter.</li>
+ * </ul>
+ * The details only apply to living entities: a painting or a dropped item only shows its position and "no data".
+ * {@code rate} and {@code effect} are shown even without radiation data, so a mob reached by the gas or the biome
+ * does not show only zeros.
+ * <p>
+ * Also reachable under the old name {@code /cn radiationInfo} (alias, see {@link CNCommands}).
+ */
 public class RadiationInfoCommand {
-    private static final String ARGUMENT_NAME = "targets";
+    private static final String TARGETS = "targets";
+    private static final String OPTIONS = "options";
 
-    public static ArgumentBuilder<CommandSourceStack, ?> register() {
-        return Commands.literal("radiationInfo")
-            .requires(cs -> cs.hasPermission(2))
+    /**
+     * Words accepted after the targets. {@link #IRRADIATED} filters the targets, {@link #ALL} expands into
+     * {@link #ALL_DETAILS}, the others each add a group of lines.
+     */
+    enum InfoOption {
+        IRRADIATED, RATE, SOURCE, EFFECT, PLACE, ALL;
+
+        /** Word typed in the command: the lower-case name. */
+        final String id = name().toLowerCase(Locale.ROOT);
+
+        /** @return the option typed as {@code id}, {@code null} if unknown */
+        @Nullable
+        static InfoOption byId(String id) {
+            for (InfoOption option : values()) {
+                if (option.id.equals(id)) return option;
+            }
+            return null;
+        }
+    }
+
+    /** Groups added by {@code all}: every detail, but not the {@code irradiated} filter. */
+    private static final EnumSet<InfoOption> ALL_DETAILS = EnumSet.of(InfoOption.RATE, InfoOption.SOURCE, InfoOption.EFFECT, InfoOption.PLACE);
+    /** Listed in the error message of an unknown option. */
+    private static final String VALID_IDS = Arrays.stream(InfoOption.values())
+            .map(option -> option.id)
+            .collect(Collectors.joining(", "));
+    private static final DynamicCommandExceptionType UNKNOWN_OPTION = new DynamicCommandExceptionType(
+            option -> CreateNuclearLang.translateDirect("command.radiation.info.unknown.option", option, VALID_IDS)
+    );
+
+    /**
+     * @param literal name of the command node: {@code "info"} under {@code /cn radiation} ({@link RadiationCommand}),
+     *                or {@code "radiationInfo"} for the old alias
+     */
+    public static ArgumentBuilder<CommandSourceStack, ?> register(String literal) {
+        return Commands.literal(literal)
+            .requires(cs -> cs.hasPermission(2)) // admins only
             .then(Commands
-                .argument(ARGUMENT_NAME, EntityArgument.entities())
-                .executes(RadiationInfoCommand::runInfos)
+                .argument(TARGETS, EntityArgument.entities())
+                .executes(ctx -> runInfos(ctx, EnumSet.noneOf(InfoOption.class)))
+                // Options after the targets, read as one greedy string: Brigadier cannot chain optional literals
+                // in any order without declaring every combination. "executes" must stay inside this then(...),
+                // otherwise it replaces the one of the "targets" argument and the options are always required
+                .then(Commands.argument(OPTIONS, StringArgumentType.greedyString())
+                        .suggests(RadiationInfoCommand::suggestOptions)
+                    .executes(ctx -> runInfos(ctx, parseOptions(StringArgumentType.getString(ctx, OPTIONS)))))
             )
         ;
     }
 
-    private static int runInfos(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        final int COUNT_CARACTERE = 40;
-        Collection<? extends Entity> targets = EntityArgument.getEntities(ctx, ARGUMENT_NAME);
+    /**
+     * @param text words typed after the targets, separated by spaces, case ignored; repeated words are harmless
+     * @return the chosen options, {@code all} already expanded into {@link #ALL_DETAILS}
+     * @throws CommandSyntaxException on an unknown word ({@link #UNKNOWN_OPTION}, with the list of valid ones)
+     */
+    private static EnumSet<InfoOption> parseOptions(String text) throws CommandSyntaxException {
+        EnumSet<InfoOption> options = EnumSet.noneOf(InfoOption.class);
+        for (String word : text.trim().split("\\s+")) {
+            if (word.isEmpty()) continue;
+            InfoOption option = InfoOption.byId(word.toLowerCase(Locale.ROOT));
+            if (option == null) throw UNKNOWN_OPTION.create(word);
+            if (option == InfoOption.ALL) options.addAll(ALL_DETAILS);
+            else options.add(option);
+        }
+        return options;
+    }
+
+    /**
+     * Suggests the options for the word being typed (the last one), skipping those already typed before it.
+     */
+    private static CompletableFuture<Suggestions> suggestOptions(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+        String remaining = builder.getRemaining().toLowerCase(Locale.ROOT);
+        // Start of the last word: the suggestions replace only this word, not the whole options string
+        int start = remaining.lastIndexOf(' ') + 1;
+        String typed = remaining.substring(start);
+        Set<String> used = new HashSet<>(Arrays.asList(remaining.substring(0, start).trim().split("\\s+")));
+
+        SuggestionsBuilder word = builder.createOffset(builder.getStart() + start);
+        for (InfoOption option : InfoOption.values()) {
+            if (!used.contains(option.id) && option.id.startsWith(typed)) word.suggest(option.id);
+        }
+        return word.buildFuture();
+    }
+
+    /**
+     * Sends one message per shown target.
+     *
+     * @param options chosen options; with {@code irradiated}, the targets without radiation data or with a dose of 0
+     *                are skipped, and a message says so if none is left
+     */
+    private static int runInfos(CommandContext<CommandSourceStack> ctx, EnumSet<InfoOption> options) throws CommandSyntaxException {
+        final int COUNT_CHARACTER = 40;
+        Collection<? extends Entity> targets = EntityArgument.getEntities(ctx, TARGETS);
+        boolean irradiatedOnly = options.contains(InfoOption.IRRADIATED);
+        int shown = 0;
 
         for (Entity target : targets) {
-            // getExistingData, not getData: getData would create (and save) an attachment on every targeted
-            // entity, paintings and dropped items included.
             RadiationCapability cap = target.getExistingData(CNAttachmentTypes.RADIATION).orElse(null);
+            if (irradiatedOnly && (cap == null || cap.getDose() <= 0)) continue;
+            shown++;
 
+            // Coordinates passed as int to a %s placeholder: displayed correctly (the translation has no %d)
+            BlockPos pos = target.blockPosition();
             LangBuilder builder = CreateNuclearLang.builder()
-                .add(Component.literal("=".repeat(COUNT_CARACTERE)))
-                .newLine()
-                .add(CreateNuclearLang.translate("command.radiation.info.entity", target.getDisplayName()))
-                .newLine();
+                    .add(Component.literal("=".repeat(COUNT_CHARACTER)))
+                    .newLine()
+                    .add(CreateNuclearLang.translate("command.radiation.info.entity", target.getDisplayName()))
+                    .newLine()
+                    .add(CreateNuclearLang.translate("command.radiation.info.position", pos.getX(), pos.getY(), pos.getZ(),
+                            target.level().dimension().location().toString()))
+                    .newLine();
 
             if (cap == null) {
                 builder.add(CreateNuclearLang.translate("command.radiation.info.no.data")).newLine();
             } else {
                 int amp = RadiationCapability.getAmplifier(cap.getDose());
-                // %s only: Minecraft translations do not support %d (the raw key would be shown)
                 builder
-                    .add(CreateNuclearLang.translate("command.radiation.info.dose", format(cap.getDose()),
-                        amp < 0 ? "-" : "Radiation " + (amp + 1)))
-                    .newLine()
-                    .add(CreateNuclearLang.translate("command.radiation.info.decay", format(cap.getDecayDelay() / 20.0)))
-                    .newLine()
-                    .add(CreateNuclearLang.translate("command.radiation.info.radiation", format(cap.getRadiation())))
-                    .newLine()
-                    .add(CreateNuclearLang.translate("command.radiation.info.contact", format(cap.getContactRate()), cap.getContactTicks()))
-                    .newLine()
-                    .add(CreateNuclearLang.translate("command.radiation.info.entity.contagion", format(cap.getEntityRate()),
-                        format(cap.getEntityCap())))
-                    .newLine()
-                    .add(CreateNuclearLang.translate("command.radiation.info.emission",
-                        format(EntityRadiationSource.strength(EntityRadiationSource.level(cap.getDose()))),
-                        format(EntityRadiationSource.range(EntityRadiationSource.level(cap.getDose())))))
-                    .newLine()
-                    .add(CreateNuclearLang.translate("command.radiation.info.last.biome", convertResourceLocationToTranslateBiome(cap.getLastBiomeLocation())))
-                    .newLine();
+                        .add(CreateNuclearLang.translate("command.radiation.info.dose", format(cap.getDose()),
+                                amp < 0 ? "-" : "Radiation " + (amp + 1)))
+                        .newLine();
+            }
+
+            // Details for living entities only. "source" and "place" read stored data; "rate" and "effect" are
+            // computed now, so they are shown even without radiation data.
+            if (target instanceof LivingEntity living && target.level() instanceof ServerLevel level) {
+                if (options.contains(InfoOption.RATE)) addRates(builder, level, living, pos, cap);
+                if (options.contains(InfoOption.SOURCE) && cap != null) addSource(builder, level, cap);
+                if (options.contains(InfoOption.EFFECT)) addEffect(builder, living);
+                if (options.contains(InfoOption.PLACE) && cap != null) addPlace(builder, cap);
             }
 
             MutableComponent component = builder
-                .add(Component.literal("=".repeat(COUNT_CARACTERE)))
-                .component();
+                    .add(Component.literal("=".repeat(COUNT_CHARACTER)))
+                    .component();
 
             ctx.getSource().sendSuccess(() -> component, false);
+        }
+
+        // Without this message, a filter that keeps nothing would print nothing at all
+        if (irradiatedOnly && shown == 0) {
+            int total = targets.size();
+            ctx.getSource().sendSuccess(() -> CreateNuclearLang.translateDirect("command.radiation.info.none.irradiated", total), false);
         }
 
         return Command.SINGLE_SUCCESS;
     }
 
+    /**
+     * {@code rate}: rate of each source, read like {@code tickRadiation} (place rate at the block position, gas rate
+     * = max of feet / eyes, items × {@code item_rate_factor}, contact only while it is still active), then, with
+     * radiation data, the total rate and dose change kept by the last tick, the trend ({@link #addTrend}) and the
+     * delay before decay.
+     *
+     * @param cap {@code null} without radiation data: items, contact and entities are then 0, no total, trend or
+     *            decay line
+     */
+    private static void addRates(LangBuilder builder, ServerLevel level, LivingEntity living, BlockPos pos, @Nullable RadiationCapability cap) {
+        ResourceKey<Biome> biomeKey = level.getBiome(pos).unwrapKey().orElse(null);
+        double itemRate = cap != null ? cap.getRadiation() * CNConfigs.server().radiation.itemRateFactor.get() : 0;
+        double contactRate = cap != null && cap.getContactTicks() > 0 ? cap.getContactRate() : 0;
+        double entityRate = cap != null ? cap.getEntityRate() : 0;
+        builder
+                .add(CreateNuclearLang.translate("command.radiation.info.rates",
+                        format(RadiationGasExposure.getRate(level, living)),
+                        format(BiomeRadiation.getRate(level, pos, biomeKey)),
+                        format(itemRate), format(contactRate), format(entityRate)))
+                .newLine();
+        if (cap != null) {
+            builder
+                .add(CreateNuclearLang.translate("command.radiation.info.total", format(cap.getLastTotalRate()), formatSigned(cap.getDosePerSecond())))
+                .newLine();
+            addTrend(builder, cap);
+            builder.add(CreateNuclearLang.translate("command.radiation.info.decay", format(cap.getDecayDelay() / 20.0))).newLine();
+        }
+    }
+
+    /**
+     * Where the dose goes at the pace of the last tick ({@link RadiationCapability#getDosePerSecond}):
+     * <ul>
+     *   <li>rising: next threshold ({@code radiation_level_1..3}, then {@code max_dose}) and time to reach it;</li>
+     *   <li>decaying: time to 0 at {@code decay_per_second};</li>
+     *   <li>at {@code max_dose} with a rate: the gain is cut, the dose stays;</li>
+     *   <li>otherwise (decay delay, or contagion stopped at its cap): time before the decay starts, then to 0.</li>
+     * </ul>
+     * Nothing at dose 0. Thresholds named for the default {@code amplifier_level_N = N} mapping.
+     */
+    private static void addTrend(LangBuilder builder, RadiationCapability cap) {
+        CRadiation config = CNConfigs.server().radiation;
+        double dose = cap.getDose();
+        double perSecond = cap.getDosePerSecond();
+        double decay = config.decayPerSecond.get();
+
+        if (perSecond > 0) {
+            double next;
+            String name;
+            if (dose < config.radiationLevel1.get()) { next = config.radiationLevel1.get(); name = "Radiation 2"; }
+            else if (dose < config.radiationLevel2.get()) { next = config.radiationLevel2.get(); name = "Radiation 3"; }
+            else if (dose < config.radiationLevel3.get()) { next = config.radiationLevel3.get(); name = "Radiation 4"; }
+            else { next = config.maxDose.get(); name = "max dose"; }
+            builder.add(CreateNuclearLang.translate("command.radiation.info.trend.rising", name, time(next - dose, perSecond))).newLine();
+        } else if (dose <= 0) {
+            return;
+        } else if (perSecond < 0) {
+            builder.add(CreateNuclearLang.translate("command.radiation.info.trend.decaying", time(dose, decay))).newLine();
+        } else if (cap.getLastTotalRate() > 0 && dose >= config.maxDose.get()) {
+            builder.add(CreateNuclearLang.translate("command.radiation.info.trend.max")).newLine();
+        } else {
+            double delay = cap.getDecayDelay() / 20.0;
+            String toZero = decay > 0 ? format(delay + dose / decay) : "never";
+            builder.add(CreateNuclearLang.translate("command.radiation.info.trend.holding", format(delay), toZero)).newLine();
+        }
+    }
+
+    /**
+     * {@code source}: what contaminates the entity and what it emits as an entity source:
+     * <ul>
+     *   <li>received contagion (rate and cap) and the carrier that sets the cap: name and position, "none" without
+     *       contagion, "not loaded" if the carrier is in another dimension or an unloaded chunk;</li>
+     *   <li>last contact: origin ("-" if unknown, e.g. just after a reload), rate and ticks left;</li>
+     *   <li>emission: strength and range of its level.</li>
+     * </ul>
+     *
+     * @param level level of the target, where the carrier is looked for
+     */
+    private static void addSource(LangBuilder builder, ServerLevel level, RadiationCapability cap) {
+        builder
+                .add(CreateNuclearLang.translate("command.radiation.info.entity.contagion", format(cap.getEntityRate()),
+                        format(cap.getEntityCap())))
+                .newLine();
+
+        UUID carrierId = cap.getEntityCarrier();
+        Entity carrier = carrierId != null ? level.getEntity(carrierId) : null;
+        if (carrierId == null) {
+            builder.add(CreateNuclearLang.translate("command.radiation.info.carrier.none")).newLine();
+        } else if (carrier == null) {
+            builder.add(CreateNuclearLang.translate("command.radiation.info.carrier.unloaded")).newLine();
+        } else {
+            BlockPos pos = carrier.blockPosition();
+            builder.add(CreateNuclearLang.translate("command.radiation.info.carrier", carrier.getDisplayName(),
+                    pos.getX(), pos.getY(), pos.getZ())).newLine();
+        }
+
+        ContagionOrigin origin = cap.getContactOrigin();
+        int sourceLevel = EntityRadiationSource.level(cap.getDose());
+        builder
+                .add(CreateNuclearLang.translate("command.radiation.info.contact", origin != null ? origin.id() : "-",
+                        format(cap.getContactRate()), cap.getContactTicks()))
+                .newLine()
+                .add(CreateNuclearLang.translate("command.radiation.info.emission",
+                        format(EntityRadiationSource.strength(sourceLevel)), format(EntityRadiationSource.range(sourceLevel))))
+                .newLine();
+    }
+
+    /** {@code effect}: resistance and protection state. */
+    private static void addEffect(LangBuilder builder, LivingEntity living) {
+        builder
+                .add(CreateNuclearLang.translate("command.radiation.info.resistance",
+                        format(RadiationCapability.getRadiationResistance(living))))
+                .newLine()
+                .add(CreateNuclearLang.translate("command.radiation.info.protection",
+                        String.valueOf(RadiationCapability.isImmune(living)),
+                        String.valueOf(RadiationCapability.isAdapted(living)),
+                        String.valueOf(living.isInvulnerable()),
+                        String.valueOf(living.isAffectedByPotions())))
+                .newLine();
+    }
+
+    /** {@code place}: last biome where the radiation tick ran. */
+    private static void addPlace(LangBuilder builder, RadiationCapability cap) {
+        builder
+                .add(CreateNuclearLang.translate("command.radiation.info.last.biome",
+                        convertResourceLocationToTranslateBiome(cap.getLastBiomeLocation())))
+                .newLine();
+    }
+
     private static String format(double value) {
         return String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    /** Same as {@link #format}, with the sign: "+0.25", "-0.50". */
+    private static String formatSigned(double value) {
+        return String.format(Locale.ROOT, "%+.2f", value);
+    }
+
+    /** @return seconds to cover {@code amount} at {@code perSecond}, "never" if {@code perSecond} is 0 or less */
+    private static String time(double amount, double perSecond) {
+        return perSecond > 0 ? format(amount / perSecond) : "never";
     }
 
     private static Component convertResourceLocationToTranslateBiome(@Nullable ResourceLocation biomeLoc) {

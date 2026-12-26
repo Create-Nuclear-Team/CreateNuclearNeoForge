@@ -125,6 +125,24 @@ public class RadiationCapability {
     private double pendingEntityRate;
     private double pendingEntityCap;
     private long entityWindow = Long.MIN_VALUE;
+
+    // Debug only ("/cn radiation info rate source"): kept by the tick and the sources, never saved nor synced.
+    /**
+     * Carrier whose cap is {@link #entityCap} (completed window) / {@link #pendingEntityCap} (current window): the
+     * most irradiated one, the one that sets the cap. Rolled with the window in {@link #rollEntityWindow}.
+     */
+    @Nullable
+    private UUID entityCarrier;
+    @Nullable
+    private UUID pendingEntityCarrier;
+    /** Origin of {@link #contactRate}: the contact with the strongest rate. {@code null} after a reload, until the next contact. */
+    @Nullable
+    private ContagionOrigin contactOrigin;
+    /** Total rate of the last tick (items, place, gas, contact, entities), before resistance and before the contagion cap. */
+    private double lastTotalRate;
+    /** Dose change of the last tick: gain, decay, or 0 (decay delay, {@code max_dose} reached). Dose packets excluded. */
+    private double lastDoseChange;
+
     /**
      * Exposure read by the Geiger counter, 0..100 %. Computed by {@code GeigerExposure} on the server and
      * synced to the client, which plays the clicks. Not saved: recomputed every tick.
@@ -154,6 +172,25 @@ public class RadiationCapability {
     /** Cap of the contagion currently received (see {@link #applyEntityContagion}). */
     public double getEntityCap() { return Math.max(this.entityCap, this.pendingEntityCap); }
 
+    /**
+     * @return UUID of the carrier that sets {@link #getEntityCap}: the one of the window whose cap is used,
+     *         {@code null} without contagion. Resolve it with {@code ServerLevel.getEntity(UUID)} (may be unloaded).
+     */
+    @Nullable
+    public UUID getEntityCarrier() {
+        return this.pendingEntityCap >= this.entityCap ? this.pendingEntityCarrier : this.entityCarrier;
+    }
+
+    /** @return origin of the last strongest contact ({@link #getContactRate}), {@code null} if unknown */
+    @Nullable
+    public ContagionOrigin getContactOrigin() { return this.contactOrigin; }
+
+    /** @return total rate of the last tick, before resistance (see {@link #lastTotalRate}) */
+    public double getLastTotalRate() { return this.lastTotalRate; }
+
+    /** @return dose change per second at the pace of the last tick: positive when rising, negative when decaying */
+    public double getDosePerSecond() { return this.lastDoseChange * 20; }
+
     /** Moves to the emission window of {@code gameTime}: the pending contributions become the completed ones. */
     private void rollEntityWindow(long gameTime) {
         long window = Math.floorDiv(gameTime, EntityRadiationSource.EMISSION_INTERVAL);
@@ -163,6 +200,8 @@ public class RadiationCapability {
         this.entityCap = next ? this.pendingEntityCap : 0;
         this.pendingEntityRate = 0;
         this.pendingEntityCap = 0;
+        this.entityCarrier = next ? this.pendingEntityCarrier : null;
+        this.pendingEntityCarrier = null;
         this.entityWindow = window;
     }
 
@@ -213,6 +252,8 @@ public class RadiationCapability {
         RadiationCapability cap = target.getData(CNAttachmentTypes.RADIATION);
         boolean active = cap.contactTicks > 0;
         if (RadiationTelemetry.isRecording()) ContagionTelemetry.onContact(target, origin, rate);
+        // Same rule as the rate: the strongest contact wins, a new contact after the hold replaces the old one
+        if (!active || rate >= cap.contactRate) cap.contactOrigin = origin;
         cap.contactRate = active ? Math.max(cap.contactRate, rate) : rate;
         cap.contactTicks = CONTACT_HOLD_TICKS;
     }
@@ -244,6 +285,8 @@ public class RadiationCapability {
         data.rollEntityWindow(target.level().getGameTime());
         if (RadiationTelemetry.isRecording()) ContagionTelemetry.onEntityContagion(target, carrier, rate, carrierDose, cap, blocked);
         data.pendingEntityRate = CNConfigs.server().radiation.gasOverlapMode.get().combine(data.pendingEntityRate, rate);
+        // Before the max below: the carrier is kept only if it raises the cap (the most irradiated carrier)
+        if (cap > data.pendingEntityCap) data.pendingEntityCarrier = carrier.getUUID();
         data.pendingEntityCap = Math.max(data.pendingEntityCap, cap);
     }
 
@@ -382,6 +425,10 @@ public class RadiationCapability {
             cap.setDose(cap.dose - config.decayPerSecond.get() / 20.0);
         }
 
+        // Debug (/cn radiation info rate): read by the command instead of computing the tick a second time
+        cap.lastTotalRate = itemRate + biomeRate + gasRate + contactRate + entityRate;
+        cap.lastDoseChange = cap.dose - doseBefore;
+
         // The entity is a source as long as it has a dose, protected or adapted (see EntityRadiationSource)
         if (cap.dose > 0 && EntityRadiationSource.shouldEmit(entity)) {
             EntityRadiationSource.emit(entity, cap.dose);
@@ -519,7 +566,7 @@ public class RadiationCapability {
      * Radiation effect amplifier for a given accumulated dose, following the configured thresholds
      * ({@code radiation_level_1..3} and {@code amplifier_level_0..3}).
      * <p>
-     * Shared by {@link #tickRadiation} (then {@link #applyEffects}) and the debug command ({@code /cn radiationGas profile}),
+     * Shared by {@link #tickRadiation} (then {@link #applyEffects}) and the debug command ({@code /cn radiation gas profile}),
      * so both always agree.
      * <p>
      * Levels: above 0 -> {@code amplifier_level_0} (Radiation I); from {@code radiation_level_1} ->
