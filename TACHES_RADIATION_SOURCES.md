@@ -220,6 +220,24 @@ Avant (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5 ticks
 ##### Tests validés
 
 - [x] `RadiationProximityGameTest` : tableau de référence de la courbe, bornes, décroissance, débit du gaz.
+- [x] **`/cn radiationGas profile 15`** (26/12/2026, lu dans `run/logs/latest.log`) : force 15, portée 15, en plein air, une seule source, sans résistance.
+
+  | d | prox | débit | exp. | gain/s | II / III / IV |
+  |---|---|---|---|---|---|
+  | 1 | 0,99 | 14,79 | 99 % | 3,70 | 3 s / 7 s / 14 s |
+  | 3 | 0,93 | 13,98 | 93 % | 3,49 | 3 s / 7 s / 14 s |
+  | 4 | 0,86 | 12,86 | 86 % | 3,21 | 3 s / 8 s / 16 s |
+  | 5 | 0,73 | 10,91 | 73 % | 2,73 | 4 s / 9 s / 18 s |
+  | 6 | 0,55 | 8,25 | 55 % | 2,06 | 5 s / 12 s / 24 s |
+  | 7 | 0,37 | 5,59 | 37 % | 1,40 | 7 s / 18 s / 36 s |
+  | 8 | 0,24 | 3,64 | 24 % | 0,91 | 11 s / 27 s / 55 s |
+  | 9 | 0,17 | 2,52 | 17 % | 0,63 | 16 s / 40 s / 1 min 19 s |
+  | 10 | 0,13 | 1,97 | 13 % | 0,49 | 20 s / 51 s / 1 min 42 s |
+  | 12 | 0,11 | 1,59 | 11 % | 0,40 | 25 s / 1 min 03 s / 2 min 06 s |
+  | 15 | 0,10 | 1,51 | 10 % | 0,38 | 27 s / 1 min 06 s / 2 min 13 s |
+
+  - Courbe conforme : zone forte large (86 % ou plus jusqu'à 4 blocs), chute entre 5 et 8 blocs, plancher de 0,1 atteint à partir de 13 blocs. Mêmes valeurs que celles notées pour le Geiger (tâche 7).
+  - L'ancienne attente (« ~Radiation III à 5 blocs, Radiation I en bordure ») venait du modèle instantané. Avec la dose accumulée, le palier dépend du **temps passé** sur place, pas de la distance : le gain ne s'arrête pas tant qu'on est exposé, donc **Radiation IV est atteinte partout dans la portée** avec une seule source (14 s près de la source, 2 min 13 s en bordure). C'est voulu (commentaire de `gain_speed` : « There is no cap »). Radiation I apparaît dès la première seconde, à toute distance : voir le constat « Radiation I sur toute la portée » de la tâche 3.
 
 #### Reste à faire
 
@@ -230,7 +248,6 @@ Avant (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5 ticks
 #### Tests à faire
 
 - [ ] **Équilibrage en jeu** de l'accumulation (gain, rémanence, redescente, paquets de dose).
-- [ ] `/cn radiationGas profile 15` : vérifier la zone forte plus large de la nouvelle courbe (~Radiation III à 5 blocs, Radiation I en bordure) et les durées pour atteindre chaque palier, dont Radiation IV avec une seule source.
 
 ### 3. Équilibrer l'effet de radiation
 
