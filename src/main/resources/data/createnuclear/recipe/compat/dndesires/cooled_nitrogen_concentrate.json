@@ -1,0 +1,19 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "dndesires"
+    }
+  ],
+  "type": "dndesires:freezing",
+  "ingredients": [
+    {
+      "item": "createnuclear:nitrogen_concentrate"
+    }
+  ],
+  "results": [
+    {
+      "id": "createnuclear:cooled_nitrogen_concentrate"
+    }
+  ]
+}

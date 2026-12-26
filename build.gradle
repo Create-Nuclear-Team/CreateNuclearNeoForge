@@ -270,6 +270,11 @@ dependencies {
         runtimeOnly("dev.latvian.mods:rhino:${rhino_version}")
     }
 
+    compileOnly("maven.modrinth:create-dreams-and-desires:${dndesires_version}")
+    if (project.enable_dndesires.toBoolean()) {
+        runtimeOnly("maven.modrinth:create-dreams-and-desires:${dndesires_version}")
+    }
+
 
     //annotationProcessor "org.spongepowered:mixin:${mixin_version}:processor"
 }
