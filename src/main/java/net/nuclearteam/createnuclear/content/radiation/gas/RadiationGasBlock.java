@@ -30,7 +30,7 @@ public class RadiationGasBlock extends Block {
     public static final int MAX_CONCENTRATION = 15;
     /** Display level of the block, see {@link #displayLevel(double)}. */
     public static final IntegerProperty CONCENTRATION = IntegerProperty.create("concentration", 1, MAX_CONCENTRATION);
-    /** WIP: green debug particle, shared with the manager's particles (same package). */
+    /** Green dust particle of the gas, shared with the invisible mode ({@link GasParticles}, same package). */
     static final DustParticleOptions DEBUG_PARTICLE = new DustParticleOptions(new Vector3f(0.4F, 1F, 0.2F), 1F);
 
     public RadiationGasBlock(Properties properties) {

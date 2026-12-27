@@ -3,6 +3,7 @@ package net.nuclearteam.createnuclear.content.radiation.telemetry;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.nuclearteam.createnuclear.content.radiation.gas.GasParticles;
 import net.nuclearteam.createnuclear.content.radiation.gas.RadiationCloud;
 import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasManager;
 import net.nuclearteam.createnuclear.foundation.telemetry.Telemetry;
@@ -20,7 +21,8 @@ import net.nuclearteam.createnuclear.foundation.telemetry.metrics.MetricSet;
  *       read alone), {@code updates_cached} / {@code updates_searched} (cache of stable clouds),
  *       {@code invalidated_<cause>} (cache dropped, see {@link RadiationCloud.Invalidation});</li>
  *   <li>metrics per dimension ({@code gas@dim}): {@code sources}, {@code cells},
- *       {@code max_concentration}, {@code update_ms}.</li>
+ *       {@code max_concentration}, {@code update_ms}; particles of the invisible mode ({@link #onParticles}, every
+ *       tick): {@code particle_packets}, {@code particle_bytes} (estimated), {@code particle_packets_ticks}.</li>
  * </ul>
  * Gauges are updated at every gas update (every 20 ticks) and not only when {@link Telemetry#isMetricsDue}:
  * gas updates follow the game time, metric dumps follow the session start, so the two rarely fall on the
@@ -156,5 +158,21 @@ public final class GasTelemetry {
         double max = 0;
         for (double c : concentrations.values()) max = Math.max(max, c);
         m.gauge("max_concentration", max);
+    }
+
+    /**
+     * After the particles of one tick ({@link GasParticles#tick}): network traffic of the invisible mode, on the
+     * dimension subject. {@code particle_packets} and {@code particle_bytes} are counters, cumulative over the
+     * session (bytes estimated with {@link GasParticles#PACKET_BYTES}): the traffic of an interval is the difference
+     * between two dumps. The observation is reset after each dump and gives the spread per tick (p50, p95).
+     * Not called on ticks without player in the level.
+     *
+     * @param packets packets sent during this tick, all players added up
+     */
+    public static void onParticles(ServerLevel level, int packets) {
+        MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, new Subject(GAS, level.dimension().location().toString(), null));
+        m.inc("particle_packets", packets);
+        m.inc("particle_bytes", (long) packets * GasParticles.PACKET_BYTES);
+        m.observe("particle_packets_ticks", packets);
     }
 }

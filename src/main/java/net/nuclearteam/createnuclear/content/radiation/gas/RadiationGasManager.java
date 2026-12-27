@@ -58,8 +58,6 @@ public class RadiationGasManager extends SavedData {
 
     /** Interval between two gas updates, in ticks (20 = 1 second). */
     private static final int UPDATE_INTERVAL = 20;
-    /** WIP: particles sent by the server to see the invisible cloud (replaced by task 6). */
-    private static final boolean DEBUG_PARTICLES = true;
 
     /** Active clouds, indexed by the position of their source. Saved. */
     private final Map<BlockPos, RadiationCloud> clouds = new HashMap<>();
@@ -132,10 +130,13 @@ public class RadiationGasManager extends SavedData {
         return Collections.unmodifiableCollection(clouds.values());
     }
 
+    /** Gas update every {@link #UPDATE_INTERVAL} ticks; particles of the invisible mode every tick ({@link GasParticles}). */
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
-        if (event.getLevel() instanceof ServerLevel level && level.getGameTime() % UPDATE_INTERVAL == 0)
-            get(level).update(level);
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        RadiationGasManager manager = get(level);
+        if (level.getGameTime() % UPDATE_INTERVAL == 0) manager.update(level);
+        GasParticles.tick(level, manager.concentrations);
     }
 
     /**
@@ -229,27 +230,6 @@ public class RadiationGasManager extends SavedData {
         concentrations = next;
         if (changed) setDirty();
         if (recording) GasTelemetry.afterManagerUpdate(level, clouds.size(), concentrations, System.nanoTime() - start);
-
-        if (DEBUG_PARTICLES) spawnDebugParticles(level);
-    }
-
-    /**
-     * WIP: makes the cloud visible with particles sent by the server ({@code sendParticles},
-     * received by players within 32 blocks). Density follows the displayed concentration.
-     * Replaced by task 6 (server-to-client particles measured with telemetry, fake blocks).
-     */
-    private void spawnDebugParticles(ServerLevel level) {
-        RandomSource random = level.getRandom();
-        concentrations.long2DoubleEntrySet().fastForEach(e -> {
-            int c = RadiationGasBlock.displayLevel(e.getDoubleValue());
-            // Same density as RadiationGasBlock.animateTick: 1 chance in 2 at 15, 1 in 16 at 1
-            if (c < 1 || random.nextInt(RadiationGasBlock.MAX_CONCENTRATION + 2 - c) != 0) return;
-            BlockPos pos = BlockPos.of(e.getLongKey());
-            // 1 particle at the centre of the block, random spread of ±0.3 on each axis, speed 0
-            level.sendParticles(RadiationGasBlock.DEBUG_PARTICLE,
-                    pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-                    1, 0.3, 0.3, 0.3, 0);
-        });
     }
 
     /**

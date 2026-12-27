@@ -18,7 +18,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | 3. Équilibrage | **Télémétrie étapes 1 à 5 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion, conséquences), 2 bugs corrigés | Étape 6 (notes de réglage), réglages et config |
 | 4. Blocage par les blocs | **Fait le 11-12/12/2026** : data map, gaz en Dijkstra, cache des nuages stables, murs des entités sources, télémétrie (cache, invalidations, `blocked`) | Tests faits. Questions à trancher (autres membres de l'équipe) : zones après explosion, valeur de base, valeurs de départ restantes, carte fusionnée |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Zones après explosion : première étape faite (débit selon la distance), reste l'évolution dans le temps, à trancher ; réacteur en fonctionnement reporté |
-| 6. Affichage et commandes | **Commencé le 26/12/2026** : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact, effet appliqué et dégâts, détail des zones et du biome) ; particules de debug provisoires | Mode invisible (particules), puis mode visible |
+| 6. Affichage et commandes | **Commencé le 26/12/2026** : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact, effet appliqué et dégâts, détail des zones et du biome) ; mode invisible (particules regroupées par cubes de 8×8×8, ~1,7 à 3,2 Ko/s par joueur proche) | Mode visible (`/cn radiation visible on\|off`, faux blocs) ; rendu des particules à juger |
 | 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches, lecture adaptée au débit (tâche 2), zones d'explosion lues, emplacement Curios (19/12/2026) | Revoir les seuils en jeu, recette |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
 
@@ -571,10 +571,38 @@ Les recommandations sont des propositions, pas des décisions.
   - Testé en jeu (logs du 27/12/2026) :
     - `effect` : `no dose` ; Radiation 1 (1 demandé, 1 après) ; résistance 0,5 et armure 5 (Radiation 2 : 2 → 1, Radiation 3 : 4 → 2) ; résistance 0,25 (Radiation 4 : 8 → 6) ; `full resistance` à résistance 1 avec une dose de 18 ; `adapted` sur un loup irradié. Le niveau change bien aux seuils (Radiation 2 à 25,00, Radiation 3 à 26,18) ;
     - `place` : deux zones qui se recouvrent, chacune avec sa distance et son débit (9,28 et 2,57), âges cohérents ; biome Wasteland (25 → 2,5) ; biome normal (Plains, chunk non irradié, aucune zone, 0) ; mob sans donnée : lignes de `place` sans « Last Biome ».
+- [x] **Mode invisible, première version : une particule par case** (27/12/2026, sous-étape 3a) :
+  - nouvelle classe `GasParticles`, appelée à chaque tick par `RadiationGasManager.onLevelTick` (le gaz reste mis à jour toutes les 20 ticks). Chaque case tire sa chance par tick (celle par seconde de l'ancien bloc, divisée par 20), et chaque particule part dans un paquet séparé vers chaque joueur à moins de 32 blocs. Interrupteur de dev `GasParticles.ENABLED` ; les anciennes particules de debug de `RadiationGasManager` sont retirées ;
+  - télémétrie (`GasTelemetry.onParticles`) : `particle_packets` et `particle_bytes` (estimation de 64 octets par paquet, compteurs cumulatifs sur la session), `particle_packets_ticks` (paquets par tick).
+  - Mesuré (session `2026-12-27_16-31-14`, 1 joueur) :
+
+    | Situation | Cases | Paquets/s | Débit estimé | Paquets par tick (p50 / p95 / max) |
+    |---|---|---|---|---|
+    | 1 source de force 15, stable | 7 572 | ~550 à 600 | ~37 Ko/s | 28-30 / 39 / 48 |
+    | Joueur à plus de 32 blocs | 7 572 | 0 | 0 | 0 |
+    | 5 sources stables | 11 060 | ~960 | ~62 Ko/s | 48 / 60 / 68 |
+    | 6 sources | 11 134 | ~815 | ~52 Ko/s | 48 / 59 / 64 |
+
+  - Le trafic suit le nombre de cases (environ 0,08 particule par case et par seconde), pas le nombre de sources. Le mspt passe d'environ 4,2 ms près du nuage à 2,8-3,4 ms loin, mais d'autres calculs changent en même temps : le coût serveur des particules ne peut pas en être isolé.
+  - Conclusion : trop lourd pour un usage normal (plusieurs dizaines de Ko/s en continu par joueur proche, multipliés par le nombre de joueurs et par la taille du nuage, jusqu'à une force de 64 pour un réacteur).
+- [x] **Mode invisible, particules regroupées** (27/12/2026, sous-étape 3b) :
+  - `GasParticles` regroupe les cases en cubes de `2^GROUP_SHIFT` blocs (réglage de dev). Chaque groupe envoie **un paquet par seconde** avec toutes ses particules (`count`) ; son tick dans la seconde vient d'un hachage de sa position, pour répartir les groupes sur les 20 ticks. Nombre de particules = somme des chances par seconde des cases (partie fractionnaire tirée au hasard) : même densité moyenne qu'en 3a. Départ au barycentre des cases pondéré par leurs chances, écart gaussien d'un quart de la taille du groupe (`SPREAD`).
+  - Télémétrie inchangée : un paquet avec `count` > 1 a la même taille estimée (64 octets).
+  - Mesuré (sessions `2026-12-27_17-09-52` avec `GROUP_SHIFT = 2` et `2026-12-27_17-11-30` avec `GROUP_SHIFT = 3`, 1 joueur) :
+
+    | Situation | 3a | Groupes 4×4×4 (`2`) | Groupes 8×8×8 (`3`) |
+    |---|---|---|---|
+    | 1 source de force 15, 7 572 cases | ~590 paquets/s, ~37 Ko/s | ~160 paquets/s, ~10 Ko/s (÷3,7) | ~26 paquets/s, ~1,7 Ko/s (÷22) |
+    | Paquets par tick (p50 / p95 / max) | 28-30 / 39 / 48 | 8-11 / 11-15 / 13-18 | 1 / 4 / 5 |
+    | Nuage d'environ 11 000 cases | ~960 paquets/s, ~62 Ko/s | non mesuré (estimé ~250/s, ~16 Ko/s) | ~50 paquets/s, ~3,2 Ko/s (÷19) |
+    | Joueur à plus de 32 blocs | 0 | 0 | non mesuré |
+
+  - **`GROUP_SHIFT = 3` gardé** : trafic faible (moins de 4 Ko/s par joueur proche, même pour un gros nuage), la génération côté client n'est plus nécessaire pour l'instant. Rendu pas encore jugé (voir les tests).
+  - Vu en passant : pendant la pose des sources (session 17:11), la mise à jour du gaz prend 14 à 18 ms (p50/p95), à cause du recalcul des nuages après chaque pose. Sans lien avec les particules.
 
 #### Reste à faire
 
-- [ ] Mode invisible (par défaut) : particules dont la densité suit la concentration, envoyées par le serveur (StoC). Si le trafic réseau est trop lourd (voir les tests), synchroniser les concentrations proches du joueur et générer les particules côté client.
+- [ ] Si le rendu en 8×8×8 est trop flou ou pulse (voir les tests) : passer à une taille de groupe quelconque (par exemple 6, impossible avec le décalage binaire actuel), ou synchroniser les concentrations proches du joueur et générer les particules côté client.
 - [ ] Commande admin `/cn radiation visible on|off`, qui n'agit que pour le joueur qui l'exécute.
 - [ ] Mode visible : **faux blocs** envoyés à ce joueur seulement (`ClientboundBlockUpdatePacket` avec `RadiationGasBlock`), renvoyés à chaque mise à jour (20 ticks) ; vrai état des blocs renvoyé au passage en mode invisible ou à la déconnexion.
 - [ ] Retirer les alias `/cn radiationGas` et `/cn radiationInfo` (dans `CNCommands`) quand plus personne ne les utilise.
@@ -583,7 +611,9 @@ Les recommandations sont des propositions, pas des décisions.
 #### Tests à faire
 
 - [ ] `/cn radiation info @s rate` en restant dans une source jusqu'à `max_dose` (75) : le texte « At max dose » s'affiche (logique déjà vue, texte traduit pas encore).
-- [ ] Mesurer avec la télémétrie le trafic réseau des particules du mode invisible.
+- [x] Mesurer avec la télémétrie le trafic réseau des particules du mode invisible, première version (27/12/2026, voir la sous-étape 3a).
+- [x] Mesurer le trafic après le regroupement (27/12/2026, voir la sous-étape 3b).
+- [ ] Juger à l'œil le rendu du nuage avec `GROUP_SHIFT = 3` (comparé à `2`) : le nuage pulse-t-il, est-il trop flou, ses bords sont-ils lisibles ? Peut être fait par un autre membre de l'équipe.
 - [ ] Mode visible : les faux blocs n'apparaissent que pour le joueur qui a lancé la commande, et le vrai état revient au passage en mode invisible et à la déconnexion.
 
 ### 7. Son du compteur Geiger — fait
