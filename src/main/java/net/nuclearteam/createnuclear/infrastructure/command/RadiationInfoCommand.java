@@ -18,10 +18,14 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.nuclearteam.createnuclear.CNAttachmentTypes;
+import net.nuclearteam.createnuclear.CNEffects;
+import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
 import net.nuclearteam.createnuclear.content.radiation.BiomeRadiation;
 import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
@@ -30,6 +34,8 @@ import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
 import net.nuclearteam.createnuclear.foundation.utility.CreateNuclearLang;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
+import net.nuclearteam.createnuclear.infrastructure.worldgen.biome.IrradiatedZone;
+import net.nuclearteam.createnuclear.infrastructure.worldgen.biome.PersistentIrradiatedZones;
 
 import javax.annotation.Nullable;
 import java.util.*;
@@ -50,13 +56,14 @@ import java.util.stream.Collectors;
  *       second, trend (time to the next level, or to 0) and delay before decay;</li>
  *   <li>{@code source}: received contagion (rate and cap) and the carrier that sets the cap, last contact (origin,
  *       rate and ticks left), emission as an entity source (strength and range);</li>
- *   <li>{@code effect}: resistance and protection state (immune, adapted, invulnerable, affected by potions);</li>
- *   <li>{@code place}: last biome;</li>
+ *   <li>{@code effect}: resistance and protection state (immune, adapted, invulnerable, affected by potions), effect
+ *       actually applied and damage per hit (or why there is none);</li>
+ *   <li>{@code place}: irradiated chunk, explosion zones acting here, biome value, last biome;</li>
  *   <li>{@code all}: every detail above, without the filter.</li>
  * </ul>
  * The details only apply to living entities: a painting or a dropped item only shows its position and "no data".
- * {@code rate} and {@code effect} are shown even without radiation data, so a mob reached by the gas or the biome
- * does not show only zeros.
+ * {@code rate}, {@code effect} and {@code place} are shown even without radiation data, so a mob reached by the gas,
+ * the biome or an explosion zone does not show only zeros; {@code source} needs radiation data.
  * <p>
  * Also reachable under the old name {@code /cn radiationInfo} (alias, see {@link CNCommands}).
  */
@@ -186,13 +193,13 @@ public class RadiationInfoCommand {
                         .newLine();
             }
 
-            // Details for living entities only. "source" and "place" read stored data; "rate" and "effect" are
-            // computed now, so they are shown even without radiation data.
+            // Details for living entities only. "source" reads stored data, so it needs radiation data; "rate",
+            // "effect" and "place" are computed now, so they are shown even without it.
             if (target instanceof LivingEntity living && target.level() instanceof ServerLevel level) {
                 if (options.contains(InfoOption.RATE)) addRates(builder, level, living, pos, cap);
                 if (options.contains(InfoOption.SOURCE) && cap != null) addSource(builder, level, cap);
-                if (options.contains(InfoOption.EFFECT)) addEffect(builder, living);
-                if (options.contains(InfoOption.PLACE) && cap != null) addPlace(builder, cap);
+                if (options.contains(InfoOption.EFFECT)) addEffect(builder, living, cap);
+                if (options.contains(InfoOption.PLACE)) addPlace(builder, level, pos, cap);
             }
 
             MutableComponent component = builder
@@ -317,26 +324,92 @@ public class RadiationInfoCommand {
                 .newLine();
     }
 
-    /** {@code effect}: resistance and protection state. */
-    private static void addEffect(LangBuilder builder, LivingEntity living) {
+    /**
+     * {@code effect}: resistance and protection state, then the Radiation effect actually applied (level, time left)
+     * with the damage per hit, every 5 ticks ({@code RadiationEffect}): requested {@code 2^amplifier}, and after
+     * resistance. Armor and invulnerability frames are applied later by {@code hurt}, not counted here.
+     * Without effect, the reason: no dose, adapted (mutant), full resistance, or not applied yet (next tick).
+     *
+     * @param cap {@code null} without radiation data (reason "no dose")
+     */
+    private static void addEffect(LangBuilder builder, LivingEntity living, @Nullable RadiationCapability cap) {
+        double resistance = RadiationCapability.getRadiationResistance(living);
         builder
-                .add(CreateNuclearLang.translate("command.radiation.info.resistance",
-                        format(RadiationCapability.getRadiationResistance(living))))
+            .add(CreateNuclearLang.translate("command.radiation.info.resistance", format(resistance)))
+            .newLine()
+            .add(CreateNuclearLang.translate("command.radiation.info.protection",
+                String.valueOf(RadiationCapability.isImmune(living)),
+                String.valueOf(RadiationCapability.isAdapted(living)),
+                String.valueOf(living.isInvulnerable()),
+                String.valueOf(living.isAffectedByPotions())))
+            .newLine();
+
+        MobEffectInstance effect = living.getEffect(CNEffects.RADIATION);
+        if (effect != null) {
+            int amp = effect.getAmplifier();
+            float requested = 1 << amp;
+            builder
+                .add(CreateNuclearLang.translate("command.radiation.info.effect.applied", amp + 1,
+                    effect.isInfiniteDuration() ? "infinite" : format(effect.getDuration() / 20.0)))
                 .newLine()
-                .add(CreateNuclearLang.translate("command.radiation.info.protection",
-                        String.valueOf(RadiationCapability.isImmune(living)),
-                        String.valueOf(RadiationCapability.isAdapted(living)),
-                        String.valueOf(living.isInvulnerable()),
-                        String.valueOf(living.isAffectedByPotions())))
+                .add(CreateNuclearLang.translate("command.radiation.info.damage",
+                    format(requested * (1.0 - resistance)), format(requested), living.getArmorValue()))
                 .newLine();
+        } else {
+            String reason;
+            if (cap == null || cap.getDose() <= 0) reason = "no dose";
+            else if (RadiationCapability.isAdapted(living)) reason = "adapted";
+            else if (resistance >= 1.0) reason = "full resistance";
+            else reason = "not applied yet";
+            builder.add(CreateNuclearLang.translate("command.radiation.info.effect.none", reason)).newLine();
+        }
     }
 
-    /** {@code place}: last biome where the radiation tick ran. */
-    private static void addPlace(LangBuilder builder, RadiationCapability cap) {
+    /**
+     * {@code place}: where the place rate comes from, at the block position of the target:
+     * <ul>
+     *   <li>whether the chunk is registered as irradiated, and the number of zones of the dimension;</li>
+     *   <li>each zone acting here ({@link PersistentIrradiatedZones#zonesAt}): centre, radius, strength, horizontal
+     *       distance, rate here and age. The combined rate ({@code max} / {@code sum}) is the one of {@code rate};</li>
+     *   <li>the biome: raw value and rate ({@code × biome_rate_factor}), used only outside a zone;</li>
+     *   <li>with radiation data, the last biome where the radiation tick ran.</li>
+     * </ul>
+     *
+     * @param cap {@code null} without radiation data: no last biome line
+     */
+    private static void addPlace(LangBuilder builder, ServerLevel level, BlockPos pos, @Nullable RadiationCapability cap) {
+        PersistentIrradiatedZones zones = PersistentIrradiatedZones.get(level);
         builder
-                .add(CreateNuclearLang.translate("command.radiation.info.last.biome",
-                        convertResourceLocationToTranslateBiome(cap.getLastBiomeLocation())))
+            .add(CreateNuclearLang.translate("command.radiation.info.zone.chunk",
+                String.valueOf(zones.containsChunk(new ChunkPos(pos))), zones.zoneCount()))
+            .newLine();
+
+        for (IrradiatedZone zone : zones.zonesAt(pos)) {
+            BlockPos center = zone.center();
+            builder
+                .add(CreateNuclearLang.translate("command.radiation.info.zone",
+                    center.getX(), center.getY(), center.getZ(), zone.radius(), format(zone.strength()),
+                    format(zone.distanceTo(pos)), format(zone.rateAt(pos)),
+                    format((level.getGameTime() - zone.createdAt()) / 20.0)))
                 .newLine();
+        }
+
+        ResourceKey<Biome> biomeKey = level.getBiome(pos).unwrapKey().orElse(null);
+        if (biomeKey != null) {
+            double value = RadiationRegistry.getRadiation(biomeKey, null);
+            builder
+                .add(CreateNuclearLang.translate("command.radiation.info.biome",
+                    convertResourceLocationToTranslateBiome(biomeKey.location()), format(value),
+                    format(value * CNConfigs.server().radiation.biomeRateFactor.get())))
+                .newLine();
+        }
+
+        if (cap != null) {
+            builder
+                .add(CreateNuclearLang.translate("command.radiation.info.last.biome",
+                    convertResourceLocationToTranslateBiome(cap.getLastBiomeLocation())))
+                .newLine();
+        }
     }
 
     private static String format(double value) {

@@ -18,7 +18,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | 3. Équilibrage | **Télémétrie étapes 1 à 5 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion, conséquences), 2 bugs corrigés | Étape 6 (notes de réglage), réglages et config |
 | 4. Blocage par les blocs | **Fait le 11-12/12/2026** : data map, gaz en Dijkstra, cache des nuages stables, murs des entités sources, télémétrie (cache, invalidations, `blocked`) | Tests faits. Questions à trancher (autres membres de l'équipe) : zones après explosion, valeur de base, valeurs de départ restantes, carte fusionnée |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Zones après explosion : première étape faite (débit selon la distance), reste l'évolution dans le temps, à trancher ; réacteur en fonctionnement reporté |
-| 6. Affichage et commandes | **Commencé le 26/12/2026** : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact) ; particules de debug provisoires | Sous-étape 2c (effet appliqué, détail du lieu) ou mode invisible (particules), puis mode visible |
+| 6. Affichage et commandes | **Commencé le 26/12/2026** : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact, effet appliqué et dégâts, détail des zones et du biome) ; particules de debug provisoires | Mode invisible (particules), puis mode visible |
 | 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches, lecture adaptée au débit (tâche 2), zones d'explosion lues, emplacement Curios (19/12/2026) | Revoir les seuils en jeu, recette |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
 
@@ -498,6 +498,10 @@ But : une radiation qui varie dans la zone, et une zone qui évolue avec le temp
   - une deuxième explosion ne change rien au-delà des chunks de la première (ni biome, ni débit) ;
   - dans un biome irradié sans chunk enregistré (`/fillbiome`, par exemple), la zone n'a aucun effet : le débit reste celui du biome (2,5).
   - Piste : retirer cet arrêt, pour que les chunks du rayon soient toujours convertis et enregistrés. À faire avec le nettoyage des zones restaurées.
+- [ ] **Débit de zone sur un sol qui n'a pas l'air irradié** (vu le 27/12/2026 avec `/cn radiation info @s place`) : joueur en Plains (valeur 0), chunk marqué irradié, la zone 1 donne 2,73 (distance 85,6 pour un rayon de 112). Deux causes possibles, d'après `BiomeIrradiationService.circularArea` :
+  - **chunk restauré puis réinscrit** : `circularArea` enregistre tous les chunks du carré qui entoure le cercle ; une deuxième explosion a pu réinscrire ce chunk sans reconvertir son biome à cet endroit, et l'ancienne zone y redevient active (lien avec le nettoyage des zones restaurées) ;
+  - **coins du carré** : un chunk en bordure est enregistré alors qu'une partie de son biome est hors du cercle.
+  - Dans les deux cas, on reçoit le débit d'une zone dans un biome qui n'a pas l'air irradié. Piste : n'enregistrer que les chunks qui touchent le cercle, et lier chaque chunk à la zone qui l'a converti. À traiter avec les deux points précédents, qui touchent aussi la liste des chunks. `/cn radiation info place` permet de vérifier (chunk, zones, biome).
 
 ##### Questions à trancher
 
@@ -512,8 +516,8 @@ Les recommandations sont des propositions, pas des décisions.
 
 #### Tests à faire
 
-- [ ] **Ancien monde déjà irradié** (explosion d'avant les zones) : le monde se charge sans erreur, et `biome` vaut 2,5 partout dans la zone irradiée.
-- [ ] Quand ils seront faits : évolution des zones dans le temps (y compris après déchargement des chunks), nettoyage des zones restaurées, deuxième explosion sur un sol déjà irradié, réacteur en fonctionnement et proche de l'explosion.
+- [ ] **Ancien monde déjà irradié** (explosion d'avant les zones) : le monde se charge sans erreur, et `biome` vaut 2,5 partout dans la zone irradiée. Vérifiable avec `/cn radiation info @s place` : « explosion zones in this dimension: 0 », aucune ligne de zone, biome à 25 → 2,5.
+- [ ] Quand ils seront faits : évolution des zones dans le temps (y compris après déchargement des chunks), nettoyage des zones restaurées, deuxième explosion sur un sol déjà irradié, plus de débit de zone sur un sol non converti (coins du carré, chunk réinscrit), réacteur en fonctionnement et proche de l'explosion.
 
 ### 6. Affichage et commandes — en cours
 
@@ -560,6 +564,13 @@ Les recommandations sont des propositions, pas des décisions.
     - origine : `uranium_fluid` (débit 10) dans le fluide, `campfire` (débit 4) sur le feu de camp ;
     - tendance : montée sur le feu de camp (+1,00/s = 4 × 0,25, « Radiation 3 in 10.97 s »), rémanence (« Holding: decay in 9.40 s, 0 in 43.90 s », compte à rebours jusqu'à 0,20 s), baisse (« Decaying: 0 in 34.15 s » à −0,50/s), montée en zone d'explosion (+2,26/s = 9,04 × 0,25) ;
     - « At max dose » : logique vue à 75 avec un débit de 11,25 (ligne `trend.max` choisie), mais avant le `runData` (clé brute). Texte traduit pas encore revu, non bloquant.
+- [x] **Effet appliqué et détail du lieu** (27/12/2026, sous-étape 2c) :
+  - `effect` ajoute l'effet réellement appliqué (niveau, durée restante) et les dégâts par coup toutes les 5 ticks : demandés (`2^niveau`) et après résistance, avec la valeur d'armure. L'armure et les frames d'invulnérabilité s'appliquent ensuite dans `hurt` et ne sont pas comptées (constats ouverts de la tâche 3). Sans effet, la raison : `no dose`, `adapted` (mutant), `full resistance`, `not applied yet` ;
+  - `place` ajoute le chunk (enregistré comme irradié ou non) et le nombre de zones de la dimension, chaque zone qui agit ici (centre, rayon, force, distance horizontale, débit ici, âge), le biome (valeur brute et débit, utilisé seulement hors zone), puis le dernier biome s'il y a des données. Le débit combiné (`max` / `sum`) reste celui de `rate` ;
+  - `place` s'affiche aussi sans donnée de radiation (seul `source` en a besoin). Ajouts dans les zones : `IrradiatedZone.distanceTo` (réutilisée par `rateAt`), `PersistentIrradiatedZones.zonesAt` et `zoneCount`.
+  - Testé en jeu (logs du 27/12/2026) :
+    - `effect` : `no dose` ; Radiation 1 (1 demandé, 1 après) ; résistance 0,5 et armure 5 (Radiation 2 : 2 → 1, Radiation 3 : 4 → 2) ; résistance 0,25 (Radiation 4 : 8 → 6) ; `full resistance` à résistance 1 avec une dose de 18 ; `adapted` sur un loup irradié. Le niveau change bien aux seuils (Radiation 2 à 25,00, Radiation 3 à 26,18) ;
+    - `place` : deux zones qui se recouvrent, chacune avec sa distance et son débit (9,28 et 2,57), âges cohérents ; biome Wasteland (25 → 2,5) ; biome normal (Plains, chunk non irradié, aucune zone, 0) ; mob sans donnée : lignes de `place` sans « Last Biome ».
 
 #### Reste à faire
 
@@ -567,9 +578,6 @@ Les recommandations sont des propositions, pas des décisions.
 - [ ] Commande admin `/cn radiation visible on|off`, qui n'agit que pour le joueur qui l'exécute.
 - [ ] Mode visible : **faux blocs** envoyés à ce joueur seulement (`ClientboundBlockUpdatePacket` avec `RadiationGasBlock`), renvoyés à chaque mise à jour (20 ticks) ; vrai état des blocs renvoyé au passage en mode invisible ou à la déconnexion.
 - [ ] Retirer les alias `/cn radiationGas` et `/cn radiationInfo` (dans `CNCommands`) quand plus personne ne les utilise.
-- [ ] **Sous-étape 2c** de `/cn radiation info` :
-  - `effect` : effet réellement appliqué et dégâts par coup après résistance ;
-  - `place` : détail du lieu (zone d'explosion : distance au centre, rayon, force ; sinon valeur brute du biome).
 - [ ] `RadiationGasBlock` ne sert plus qu'au rendu des faux blocs. Son `randomTick` de nettoyage peut être retiré quand plus aucun monde de test ne contient de gaz posé par le prototype.
 
 #### Tests à faire

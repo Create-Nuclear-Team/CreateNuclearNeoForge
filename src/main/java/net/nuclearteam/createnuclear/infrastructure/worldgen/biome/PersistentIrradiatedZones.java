@@ -78,6 +78,26 @@ public class PersistentIrradiatedZones extends SavedData {
         return rate;
     }
 
+    /**
+     * Zones that act at this position, each with its own rate ({@link IrradiatedZone#rateAt}); {@link #getRate}
+     * combines them. Read by the debug command ({@code /cn radiation info place}).
+     *
+     * @return empty outside every zone, or in a chunk whose biome was restored
+     */
+    public List<IrradiatedZone> zonesAt(BlockPos pos) {
+        if (!chunks.contains(new ChunkPos(pos))) return List.of();
+        List<IrradiatedZone> result = new ArrayList<>();
+        for (IrradiatedZone zone : zones) {
+            if (zone.rateAt(pos) > 0) result.add(zone);
+        }
+        return result;
+    }
+
+    /** @return number of saved zones in this dimension, restored ones included (they are never removed yet) */
+    public int zoneCount() {
+        return zones.size();
+    }
+
     public static PersistentIrradiatedZones load(CompoundTag nbt, HolderLookup.Provider registries) {
         PersistentIrradiatedZones data = new PersistentIrradiatedZones();
         data.readFrom(nbt);

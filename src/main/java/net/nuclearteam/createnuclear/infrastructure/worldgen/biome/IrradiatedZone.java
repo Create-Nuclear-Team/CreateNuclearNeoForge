@@ -21,15 +21,23 @@ public record IrradiatedZone(BlockPos center, int radius, double strength, long 
     public static final double DEFAULT_STRENGTH = 25.0;
 
     /**
+     * Horizontal distance from the centre: like the biome, the zone covers the whole height (the Y of the centre is
+     * not used). Shared by {@link #rateAt} and the debug command ({@code /cn radiation info place}).
+     */
+    public double distanceTo(BlockPos pos) {
+        double dx = pos.getX() - center.getX();
+        double dz = pos.getZ() - center.getZ();
+        return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    /**
      * Rate received at this position: {@code strength × proximity(distance / radius)}, same curve as the gas.
      * Horizontal distance: like the biome, the zone covers the whole height. Walls do not block it.
      *
      * @return 0 beyond the radius
      */
     public double rateAt(BlockPos pos) {
-        double dx = pos.getX() - center.getX();
-        double dz = pos.getZ() - center.getZ();
-        return strength * GasTuning.ACTIVE.proximity.at(Math.sqrt(dx * dx + dz * dz), radius);
+        return strength * GasTuning.ACTIVE.proximity.at(distanceTo(pos), radius);
     }
 
     /** Written by {@link PersistentIrradiatedZones#save}. */
