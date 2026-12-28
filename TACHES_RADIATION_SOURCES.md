@@ -307,8 +307,34 @@ But : **collecter** les informations utiles à l'équilibrage avec la télémét
 
 #### Reste à faire
 
-- [ ] **Étape 6 – Notes de réglage** : ce qui reste en constante (`GasTuning`) et ce qui passe en config serveur.
-- [ ] **Régler** à partir des mesures : courbe sigmoïde (taille de zone, raideur, centre, plancher), vitesse de gain, débits (items, biome, contacts), paquets de dose, rémanence et perte par tick, coefficient et rayon des entités sources, valeurs de blocage des blocs (et valeur de base), vitesse d'expansion du gaz.
+- [ ] **Étape 6 – Notes de réglage** : ce qui reste en constante (`GasTuning`) et ce qui passe en config serveur. Journal de conception ci-dessous (28/12/2026). Les 5 nouvelles clés sont codées (28/12/2026) : elles apparaissent dans `createnuclear-server.toml`, et `contact_rate_campfire = 40` donne « Contact: campfire, rate 40.00 » dans `/cn radiation info` (solo). Ventilateur et fuite de tuyau considérés bons sans test (même code que le feu de camp). `explosion_zone_strength` testé le 28/12/2026 : avec 50, la nouvelle zone (4e de la dimension, rayon 91) affiche « strength 50.00 », débit 25,83 à 37,5 blocs. Un premier essai à 25 (valeur par défaut) ne prouvait rien. Les anciennes zones gardent 25 par construction (force sauvegardée avec chaque zone, une zone à 25 vue au premier essai), mais elles ne sont pas affichées à côté de la nouvelle dans ce test.
+- [ ] **Régler** à partir des mesures : courbe sigmoïde (taille de zone, raideur, centre, plancher), vitesse de gain, débits (items, biome, contacts), paquets de dose, rémanence et perte par tick, coefficient et rayon des entités sources, valeurs de blocage des blocs (et valeur de base), vitesse d'expansion du gaz, **seuil « sans effet »** (dose minimale avant Radiation I, voir le constat « Radiation I sur toute la portée » ; déplacé ici le 28/12/2026, c'est de l'équilibrage et non de l'optimisation).
+
+##### Étape 6 – Journal de conception (28/12/2026)
+
+Règle de tri : en **config serveur**, l'équilibrage qu'un admin peut vouloir changer et dont l'effet se comprend seul. En **constante**, les réglages de dev, ceux internes à un algorithme (qui n'ont de sens qu'ensemble), les garde-fous de performance et ce que le jeu ne peut pas lire depuis la config (valeurs fixées au démarrage). Les valeurs par bloc, item ou biome restent dans les datapacks (data map de blocage, registre des radiations).
+
+**Validé**
+
+- V1. Contacts : une clé de config par contact : `contact_rate_uranium_fluid` (10), `contact_rate_campfire` (4), `contact_rate_fan` (6), `contact_rate_pipe_leak` (20). Remplacent `CNFluids.URANIUM_FLUID_RATE`, `EnrichingCampfireBlock.CAMPFIRE_RATE`, `CNFanProcessingTypes.FAN_ENRICHING_RATE`, `RadiationEffectHandler.PIPE_LEAK_RATE`.
+- V2. `explosion_zone_strength` (25) en config dès maintenant (remplace `IrradiatedZone.DEFAULT_STRENGTH`).
+- V3. Les clés déjà dans `CRadiation` restent telles quelles, aucune retirée.
+- V4. Restent en constantes : courbe de proximité (`RadiationProximity.DEFAULT` via `GasTuning`), `rangePerStrength`, `EXPANSION_PER_UPDATE`, `MAX_CELLS`, `UPDATE_INTERVAL`, `RadiationBlocking.BASE` (valeur par bloc déjà réglable par la data map), `EMISSION_INTERVAL`, `CONTACT_HOLD_TICKS`, `INFINITE_EFFECT_SECONDS`, dégâts `2^niveau` toutes les 5 ticks, malus d'attributs de l'effet (−20 %, fixés à la construction de l'effet : impossibles en config serveur), `REFERENCE_MAX_RATE`, vitesses de clic du Geiger, rayon des zones `size × 30` (même zone que le changement de biome), réglages de debug et de télémétrie. Pourra changer plus tard.
+- V5. Pas d'exposition de ces constantes par l'API (tâche 8) ni par KubeJS : chaque valeur exposée deviendrait un engagement de l'API, plusieurs addons sur une valeur globale s'écraseraient, et un changement à chaud invaliderait tous les nuages en cache. Les besoins des addons passeront par les événements prévus (par exemple dégâts de radiation au montant modifiable).
+- V6. Le seuil « sans effet » est déplacé dans « Régler » (ci-dessus).
+- V7. Rien pour l'API dans cette étape : le code de l'étape 6 se limite aux 5 nouvelles clés.
+
+**Proposé**
+
+- P1. `explosion_zone_strength` ne s'applique qu'aux **nouvelles** explosions : une zone garde sa force dans la sauvegarde (`IrradiatedZone.strength`), et l'évolution dans le temps (tâche 5) partira de cette force. Autre option : lire la config en direct, qui changerait aussi les anciennes zones.
+
+**Hypothèse**
+
+- H1. Le ventilateur et le feu de camp appellent aussi `applyContactRate` côté client : lire la config serveur à cet endroit ne pose pas de problème, NeoForge la synchronise au client à la connexion. Confirmé en partie le 28/12/2026 : le feu de camp en solo, sans erreur. Client sur serveur dédié et ventilateur considérés bons sans test (décision du 28/12/2026).
+
+**Ouvert**
+
+- O2 (sans objet pour l'instant) : paramètres de gaz par émetteur (`RadiationEmitter` qui fournit sa courbe et sa portée) plutôt que valeurs globales. Ne se pose plus puisque rien n'est exposé (V5) ; à rouvrir avec la tâche 8 si un addon en a besoin.
 - [ ] **Exposer en config** `CRadiation` ce qui doit être réglable par les admins de serveur.
 - [ ] **Rapport** généré depuis les sessions de télémétrie, à la fin de la tâche. À garder en tête : à partir du niveau 2, `damage_reduced` mélange armure et frames d'invulnérabilité (voir le constat plus bas).
 

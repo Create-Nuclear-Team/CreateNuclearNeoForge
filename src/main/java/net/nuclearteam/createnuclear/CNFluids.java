@@ -37,6 +37,7 @@ import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.foundation.advancement.CNAdvancement;
 import net.nuclearteam.createnuclear.foundation.data.recipe.CNMaterialTags;
+import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import org.joml.Vector3f;
 import net.nuclearteam.createnuclear.CNTags.CNFluidTags;
 
@@ -46,9 +47,6 @@ import java.util.function.Supplier;
 import net.nuclearteam.createnuclear.content.radiation.RadiationBucketItem;
 
 public class CNFluids {
-    /** Radiation rate while in uranium fluid (see RadiationCapability.applyContactRate). */
-    private static final double URANIUM_FLUID_RATE = 10.0D;
-
     public static final FluidEntry<BaseFlowingFluid.Flowing> URANIUM =
             CreateNuclear.REGISTRATE.standardFluid("uranium", SolidRenderedPlaceableFluidity.create(0x38FF08, () -> 1f / 32f))
                     .lang("Liquid Uranium")
@@ -135,9 +133,10 @@ public class CNFluids {
 
         Level level = entity.level();
 
-        // 1. Uranium: radiation rate while inside (server side only, handled by applyContactRate)
+        // 1. Uranium: radiation rate while inside (contact_rate_uranium_fluid of the server config; server side only,
+        // handled by applyContactRate)
         if (entity.isInFluidType(URANIUM.getType())) {
-            RadiationCapability.applyContactRate(entity, URANIUM_FLUID_RATE, ContagionOrigin.URANIUM_FLUID);
+            RadiationCapability.applyContactRate(entity, CNConfigs.server().radiation.contactRateUraniumFluid.get(), ContagionOrigin.URANIUM_FLUID);
         }
 
         // 2. Liquid nitrogen: freezes the entity like powder snow

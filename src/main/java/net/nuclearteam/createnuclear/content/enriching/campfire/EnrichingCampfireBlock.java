@@ -46,6 +46,7 @@ import net.nuclearteam.createnuclear.CNBlockEntityTypes;
 import net.nuclearteam.createnuclear.CNEffects;
 import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
+import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -54,9 +55,6 @@ import javax.annotation.ParametersAreNonnullByDefault;
 @ParametersAreNonnullByDefault
 @SuppressWarnings({"deprecation", "unused"})
 public class EnrichingCampfireBlock extends BaseEntityBlock implements SimpleWaterloggedBlock, IBE<EnrichingCampfireBlockEntity> {
-    /** Radiation rate while standing in the lit campfire. */
-    private static final double CAMPFIRE_RATE = 4.0D;
-
     public static final MapCodec<EnrichingCampfireBlock> CODEC = RecordCodecBuilder.mapCodec(
             (enrichChampFireBlock) ->
                     enrichChampFireBlock
@@ -90,7 +88,8 @@ public class EnrichingCampfireBlock extends BaseEntityBlock implements SimpleWat
     @Override
     public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
         if (state.getValue(LIT) && entity instanceof LivingEntity livingEntity) {
-            RadiationCapability.applyContactRate(livingEntity, CAMPFIRE_RATE, ContagionOrigin.CAMPFIRE);
+            // Contact rate of the server config (contact_rate_campfire), refreshed every tick while inside
+            RadiationCapability.applyContactRate(livingEntity, CNConfigs.server().radiation.contactRateCampfire.get(), ContagionOrigin.CAMPFIRE);
         }
         super.entityInside(state, level, pos, entity);
     }

@@ -39,6 +39,11 @@ public class CRadiation extends ConfigBase {
     public final ConfigFloat geigerThresholdLow = f(0f, 0, 100, "geiger_threshold_low", Comments.geigerThresholdLow);
     public final ConfigFloat geigerThresholdMedium = f(15f, 0, 100, "geiger_threshold_medium", Comments.geigerThresholdMedium);
     public final ConfigFloat geigerThresholdHigh = f(40f, 0, 100, "geiger_threshold_high", Comments.geigerThresholdHigh);
+    public final ConfigFloat contactRateUraniumFluid = f(10f, 0, MAX_THRESHOLD, "contact_rate_uranium_fluid", Comments.contactRateUraniumFluid);
+    public final ConfigFloat contactRateCampfire = f(4f, 0, MAX_THRESHOLD, "contact_rate_campfire", Comments.contactRateCampfire);
+    public final ConfigFloat contactRateFan = f(6f, 0, MAX_THRESHOLD, "contact_rate_fan", Comments.contactRateFan);
+    public final ConfigFloat contactRatePipeLeak = f(20f, 0, MAX_THRESHOLD, "contact_rate_pipe_leak", Comments.contactRatePipeLeak);
+    public final ConfigFloat explosionZoneStrength = f(25f, 0, MAX_THRESHOLD, "explosion_zone_strength", Comments.explosionZoneStrength);
     // Must stay last: values declared after a nested() end up inside its sub-section ([Radiation.lists])
     public final ConfiguredLists configuredLists = nested(0, ConfiguredLists::new, Comments.list);
 
@@ -113,6 +118,15 @@ public class CRadiation extends ConfigBase {
                 + "Should be greater than geiger_threshold_low.";
         static String geigerThresholdHigh = "Exposure (0-100%) from which the Geiger counter clicks at a high rate. "
                 + "Should be greater than geiger_threshold_medium.";
+        static String contactRateUraniumFluid = "Radiation rate while inside uranium fluid (see gain_speed). "
+                + "With 10 and gain_speed 0.25: +2.5 dose per second.";
+        static String contactRateCampfire = "Radiation rate while standing in a lit enriching campfire (see gain_speed).";
+        static String contactRateFan = "Radiation rate while in the air flow of an enriching fan (see gain_speed).";
+        static String contactRatePipeLeak = "Radiation rate while in the leak of an open pipe of uranium fluid (see gain_speed).";
+        static String explosionZoneStrength = "Strength of the radiation zone left by a nuclear explosion: rate at its centre, "
+                + "decreasing towards its edge with the same curve as the radiation gas. With 25, the edge gives 2.5, "
+                + "the rate of the Irradiated Land biome.\n"
+                + "Stored with each zone when it is created: changing this value only affects new explosions.";
     }
 
     public static class ConfiguredLists extends ConfigBase {

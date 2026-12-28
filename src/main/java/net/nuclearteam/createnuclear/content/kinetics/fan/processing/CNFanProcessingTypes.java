@@ -27,6 +27,7 @@ import net.nuclearteam.createnuclear.content.particles.IrradiatedParticlesData;
 import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.foundation.damageTypes.CNDamageSources;
+import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -44,9 +45,6 @@ public class CNFanProcessingTypes {
     public static void register() {}
 
     public static class EnrichedType implements FanProcessingType {
-        /** Radiation rate while in an enriching fan's air flow. */
-        private static final double FAN_ENRICHING_RATE = 6.0D;
-
         @Override
         public boolean isValidAt(Level level, BlockPos pos) {
             BlockState state = level.getBlockState(pos);
@@ -99,7 +97,8 @@ public class CNFanProcessingTypes {
         @Override
         public void affectEntity(Entity entity, Level level) {
             if (entity instanceof LivingEntity livingEntity) {
-                RadiationCapability.applyContactRate(livingEntity, FAN_ENRICHING_RATE, ContagionOrigin.FAN);
+                // Contact rate of the server config (contact_rate_fan), on top of the fan damage below
+                RadiationCapability.applyContactRate(livingEntity, CNConfigs.server().radiation.contactRateFan.get(), ContagionOrigin.FAN);
                 livingEntity.hurt(CNDamageSources.fanRadiation(level), 1);
             }
         }
