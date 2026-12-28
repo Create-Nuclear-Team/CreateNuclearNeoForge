@@ -22,8 +22,8 @@ import org.joml.Vector3f;
  * Radioactive gas block, used for rendering only.
  * <p>
  * The actual concentration lives in the map of {@link RadiationGasManager}: this block is no longer
- * placed in the world by the server. It will be used for the fake blocks sent only to the player who
- * enables the visible mode (task 6); {@link #CONCENTRATION} is then just a display level 1..15.
+ * placed in the world by the server. It is used for the fake blocks sent only to the players who
+ * enable the visible mode ({@link GasFakeBlocks}); {@link #CONCENTRATION} is then just a display level 1..15.
  */
 public class RadiationGasBlock extends Block {
     /** Maximum display level (the actual concentration has no cap). */
@@ -81,8 +81,9 @@ public class RadiationGasBlock extends Block {
     }
 
     /**
-     * WIP: client-side particles to visualise the block, denser when the concentration is high
-     * (1 chance in 2 at 15, 1 in 16 at 1). Will also work for the fake blocks (task 6).
+     * Client-side particles of the block, denser when the concentration is high (1 chance in 2 at 15,
+     * 1 in 16 at 1). Also run for the fake blocks of the visible mode: those players get no particle
+     * from the server ({@link GasParticles}).
      */
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {

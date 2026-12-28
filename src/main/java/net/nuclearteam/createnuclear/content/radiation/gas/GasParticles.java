@@ -112,6 +112,8 @@ public final class GasParticles {
             double y = sums[2] / sums[0];
             double z = sums[3] / sums[0];
             for (ServerPlayer player : players) {
+                // Visible mode: the fake blocks already show their own particles (RadiationGasBlock.animateTick)
+                if (GasFakeBlocks.isVisible(player)) continue;
                 if (level.sendParticles(player, RadiationGasBlock.DEBUG_PARTICLE, false, x, y, z, count, SPREAD, SPREAD, SPREAD, 0)) {
                     packets++;
                 }

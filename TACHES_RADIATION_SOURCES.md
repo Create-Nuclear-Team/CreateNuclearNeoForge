@@ -18,7 +18,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | 3. Équilibrage | **Télémétrie étapes 1 à 5 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion, conséquences), 2 bugs corrigés | Étape 6 (notes de réglage), réglages et config |
 | 4. Blocage par les blocs | **Fait le 11-12/12/2026** : data map, gaz en Dijkstra, cache des nuages stables, murs des entités sources, télémétrie (cache, invalidations, `blocked`) | Tests faits. Questions à trancher (autres membres de l'équipe) : zones après explosion, valeur de base, valeurs de départ restantes, carte fusionnée |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Zones après explosion : première étape faite (débit selon la distance), reste l'évolution dans le temps, à trancher ; réacteur en fonctionnement reporté |
-| 6. Affichage et commandes | **Commencé le 26/12/2026** : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact, effet appliqué et dégâts, détail des zones et du biome) ; mode invisible (particules regroupées par cubes de 8×8×8, ~1,7 à 3,2 Ko/s par joueur proche) | Mode visible (`/cn radiation visible on\|off`, faux blocs) ; rendu des particules à juger |
+| 6. Affichage et commandes | **Commencé le 26/12/2026** : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact, effet appliqué et dégâts, détail des zones et du biome) ; mode invisible (particules regroupées par cubes de 8×8×8, ~1,7 à 3,2 Ko/s par joueur proche) ; mode visible (`/cn radiation visible on\|off`, faux blocs, testé) | Rendu des particules à juger ; étape 5 (retirer le `randomTick` de `RadiationGasBlock`) |
 | 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches, lecture adaptée au débit (tâche 2), zones d'explosion lues, emplacement Curios (19/12/2026) | Revoir les seuils en jeu, recette |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
 
@@ -42,10 +42,12 @@ Prototype de départ : commit `94c21e5`. État après les commits jusqu'à `8789
 |---|---|
 | `gas/RadiationSourceBlock` | Bloc de debug, force 1–15 au clic droit. S'inscrit auprès du gestionnaire (`onPlace`, `onRemove`) ; sa force est déclarée dans `RadiationEmitters` (tâche 5) |
 | `gas/RadiationCloud` | BFS dans l'air depuis la source, portée = force × `rangePerStrength`, expansion d'1 bloc par mise à jour. Distance effective = vol d'oiseau + détour par les murs (nuage sphérique). Concentration = `force × edgeFade / (1 + falloff × d)`. Tout bloc non air bloque à 100 % |
-| `gas/RadiationGasManager` | Un par dimension, `SavedData` (sources : position, force, `reach`). Carte `position → concentration` en mémoire, recalculée toutes les 20 ticks, combinaison `max` / `sum`. Particules de debug |
+| `gas/RadiationGasManager` | Un par dimension, `SavedData` (sources : position, force, `reach`). Carte `position → concentration` en mémoire, recalculée toutes les 20 ticks, combinaison `max` / `sum`. Appelle les particules et les faux blocs |
 | `gas/RadiationGasExposure` | Concentration → exposition (courbe exponentielle, `curve`, `SATURATION = 15`) → dose (`MAX_DOSE = 60`) |
 | `gas/GasTuning` | Préréglages dev : `rangePerStrength`, `falloff`, `curve` |
-| `gas/RadiationGasBlock` | Rendu uniquement (futurs faux blocs). Son `randomTick` supprime le gaz posé par le prototype |
+| `gas/RadiationGasBlock` | Rendu uniquement (faux blocs du mode visible). Son `randomTick` supprime le gaz posé par le prototype |
+| `gas/GasParticles` | Mode invisible : particules regroupées par cubes de 8×8×8, un paquet par groupe et par seconde (tâche 6) |
+| `gas/GasFakeBlocks` | Mode visible : faux blocs envoyés au seul joueur qui a lancé `/cn radiation visible on` (tâche 6) |
 | `capability/RadiationCapability` | Chaque tick : débits (items, biome, gaz, contacts, contagion plafonnée) → gain `× gain_speed × (1 − résistance)` → dose accumulée (rémanence puis perte linéaire) → palier → effet de 100 ticks. Paquets de dose pour les apports ponctuels |
 | `RadiationEffect` | Malus d'attributs, dégâts `2^niveau × (1 − résistance)` toutes les 5 ticks, aucun effet à résistance 1 ni pour les mutants. Ne porte plus la contagion |
 | `EntityRadiationSource` | Toute entité avec une dose émet : force `2 × niveau`, portée `3 × niveau` blocs, débit chez le voisin `force × proximité(d)` (courbe du gaz), toutes les 10 ticks, plafonné à `contagion_coefficient × dose du porteur` |
@@ -527,7 +529,7 @@ Les recommandations sont des propositions, pas des décisions.
 - [x] **`/cn radiationInfo <cibles>`**, avec la tâche 2 :
   - bug corrigé : `target.getData(...)` créait l'attachement `RADIATION` sur chaque entité ciblée (tableaux, cadres, porte-armures, objets au sol), qui était ensuite sauvegardé. `getExistingData` / `hasData` utilisés, « aucune donnée » affiché ;
   - affiche la dose accumulée et le palier, le délai avant la redescente, la radiation des items, le débit de contact, le débit et le plafond de la contagion reçue (valeurs en `%s`, `%d` n'étant pas supporté par les traductions).
-- [x] **Commandes rangées sous `/cn radiation ...`** (26/12/2026) : `/cn radiation gas [pos]`, `/cn radiation gas profile <force>`, `/cn radiation info <cibles>`, regroupées dans `RadiationCommand`, admins seulement. `visible on|off` viendra s'y ajouter.
+- [x] **Commandes rangées sous `/cn radiation ...`** (26/12/2026) : `/cn radiation gas [pos]`, `/cn radiation gas profile <force>`, `/cn radiation info <cibles>`, regroupées dans `RadiationCommand`, admins seulement. `visible on|off` s'y est ajouté ensuite (étape 4).
   - **Anciens noms gardés en alias** (`/cn radiationGas`, `/cn radiationInfo`), à retirer plus tard. Le même arbre est construit une deuxième fois (`register(String literal)` dans `RadiationGasCommand` et `RadiationInfoCommand`), et non par un `redirect` de Brigadier : une redirection ne lance pas l'`executes` de la cible quand la commande s'arrête sur l'alias, donc `/cn radiationGas` sans argument ne ferait rien.
   - Les sections plus haut gardent les anciens noms : elles décrivent ce qui a été fait à l'époque.
   - Testé en jeu : nouvelles commandes (`gas`, `gas ~ ~ ~`, `gas profile 15`, `info @s`), anciens noms, autocomplétion de `/cn radiation` (`gas`, `info`).
@@ -599,12 +601,22 @@ Les recommandations sont des propositions, pas des décisions.
 
   - **`GROUP_SHIFT = 3` gardé** : trafic faible (moins de 4 Ko/s par joueur proche, même pour un gros nuage), la génération côté client n'est plus nécessaire pour l'instant. Rendu pas encore jugé (voir les tests).
   - Vu en passant : pendant la pose des sources (session 17:11), la mise à jour du gaz prend 14 à 18 ms (p50/p95), à cause du recalcul des nuages après chaque pose. Sans lien avec les particules.
+- [x] **Mode visible : `/cn radiation visible on|off` et faux blocs** (28/12/2026, étape 4) :
+  - nouvelle classe `GasFakeBlocks`. Pour chaque joueur en mode visible, elle garde les faux blocs envoyés (rangés par chunk). Après chaque mise à jour du gaz (20 ticks), elle calcule ceux que le joueur devrait voir (cases de niveau 1 ou plus, à moins de 48 blocs, `RANGE`, là où le vrai bloc est de l'**air** : un vrai bloc n'est jamais caché), puis n'envoie que la différence (`ClientboundBlockUpdatePacket` : faux bloc pour une case nouvelle ou un niveau changé, vrai état pour une case plus voulue). Le monde du serveur n'est jamais modifié ;
+  - chunk renvoyé ou oublié par le client (`ChunkWatchEvent.Sent` / `UnWatch`) : oublié aussi, ses faux blocs repartent à la mise à jour suivante. Changement de dimension : liste vidée, le mode reste actif ;
+  - `off` : vrai état renvoyé pour chaque faux bloc. Déconnexion et arrêt du serveur : mode désactivé, **rien à renvoyer** (le client jette son monde ; la liste statique est vidée pour ne pas survivre au monde suivant en solo). Mode non sauvegardé ;
+  - un joueur en mode visible ne reçoit plus les particules du serveur (`GasParticles`) : les faux blocs ont les leurs (`RadiationGasBlock.animateTick`). Messages traduits : `command.radiation.visible.on|off` et `command.radiation.visible.already.on|off` (`on` reçoit la portée) ;
+  - testé (28/12/2026) :
+    - serveur dédié avec deux clients : le joueur qui a lancé `visible on` voit les faux blocs, l'autre ne voit que les particules ;
+    - reconnexion après `on` (gaz de nouveau invisible), `off`, sortie au-delà de 48 blocs puis retour, aller-retour hors de la distance de vue : les faux blocs disparaissent et reviennent comme prévu ;
+    - messages traduits : « Gas visible for you (fake blocks within 48 blocks, …) », puis « Gas already visible for you » sur un deuxième `on` ;
+    - télémétrie (session `2026-12-28_14-05-03`, joueur seul, 9 sources, 18 928 cases) : environ 240 paquets de particules dans les 4 s avant `on` (~55/s, cohérent avec la 3b), puis **0 paquet** pendant les 47 s en mode visible ;
+    - session `2026-12-28_14-09-19` (mode visible pendant toute la session, 0 paquet de particules) : blocs posés dans le gaz (invalidations `invalidated_block` sur les nuages voisins), puis 8 sources retirées une à une (`source removed`, cases 18 794 → 7 572) : les faux blocs disparaissent avec le gaz. Textes traduits « Gas invisible for you again » et « Gas already invisible for you ».
+  - Vu en passant (tâche 4, pas de correction) : chaque bloc posé dans une zone où 8 nuages se recouvrent les fait tous chercher à nouveau (environ 5 ms chacun), soit une mise à jour du gaz de 38 ms (p50) à 51 ms (max) pendant la construction, contre environ 2,7 ms au repos. Une fois par seconde seulement, mais c'est un pic de tick visible (mspt moyen 6,9 ms sur la fenêtre).
 
 #### Reste à faire
 
 - [ ] Si le rendu en 8×8×8 est trop flou ou pulse (voir les tests) : passer à une taille de groupe quelconque (par exemple 6, impossible avec le décalage binaire actuel), ou synchroniser les concentrations proches du joueur et générer les particules côté client.
-- [ ] Commande admin `/cn radiation visible on|off`, qui n'agit que pour le joueur qui l'exécute.
-- [ ] Mode visible : **faux blocs** envoyés à ce joueur seulement (`ClientboundBlockUpdatePacket` avec `RadiationGasBlock`), renvoyés à chaque mise à jour (20 ticks) ; vrai état des blocs renvoyé au passage en mode invisible ou à la déconnexion.
 - [ ] Retirer les alias `/cn radiationGas` et `/cn radiationInfo` (dans `CNCommands`) quand plus personne ne les utilise.
 - [ ] `RadiationGasBlock` ne sert plus qu'au rendu des faux blocs. Son `randomTick` de nettoyage peut être retiré quand plus aucun monde de test ne contient de gaz posé par le prototype.
 
@@ -614,7 +626,9 @@ Les recommandations sont des propositions, pas des décisions.
 - [x] Mesurer avec la télémétrie le trafic réseau des particules du mode invisible, première version (27/12/2026, voir la sous-étape 3a).
 - [x] Mesurer le trafic après le regroupement (27/12/2026, voir la sous-étape 3b).
 - [ ] Juger à l'œil le rendu du nuage avec `GROUP_SHIFT = 3` (comparé à `2`) : le nuage pulse-t-il, est-il trop flou, ses bords sont-ils lisibles ? Peut être fait par un autre membre de l'équipe.
-- [ ] Mode visible : les faux blocs n'apparaissent que pour le joueur qui a lancé la commande, et le vrai état revient au passage en mode invisible et à la déconnexion.
+- [x] Mode visible : les faux blocs n'apparaissent que pour le joueur qui a lancé la commande (28/12/2026, serveur dédié, deux clients).
+- [x] Mode visible : reconnexion, `off`, au-delà de 48 blocs puis retour, aller-retour hors de la distance de vue, pas de particules du serveur (télémétrie), `on` deux fois (28/12/2026, voir l'étape 4).
+- [x] Mode visible : bloc posé dans le gaz, sources retirées, textes traduits de `off` et de « already invisible » (28/12/2026, voir l'étape 4).
 
 ### 7. Son du compteur Geiger — fait
 

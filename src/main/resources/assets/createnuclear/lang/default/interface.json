@@ -122,6 +122,10 @@
   "createnuclear.command.radiation.info.zone.chunk": "- Irradiated chunk: %s, explosion zones in this dimension: %s",
   "createnuclear.command.radiation.info.zone": "- Zone: center %s %s %s, radius %s, strength %s, distance %s, rate %s, age %s s",
   "createnuclear.command.radiation.info.biome": "- Biome: %s, value %s, rate %s (used only outside a zone)",
+  "createnuclear.command.radiation.visible.on": "Gas visible for you (fake blocks within %s blocks, shown within a second)",
+  "createnuclear.command.radiation.visible.off": "Gas invisible for you again",
+  "createnuclear.command.radiation.visible.already.on": "Gas already visible for you",
+  "createnuclear.command.radiation.visible.already.off": "Gas already invisible for you",
 
   "biome.createnuclear.irradiated_land": "Wasteland",
 

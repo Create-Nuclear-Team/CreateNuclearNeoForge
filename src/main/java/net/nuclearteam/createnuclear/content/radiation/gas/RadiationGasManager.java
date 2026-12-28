@@ -39,7 +39,8 @@ import java.util.Map;
  * ({@link GasOverlapMode}: max or sum).
  * <p>
  * This map is the source of truth: no gas block is placed in the world. The gas is invisible;
- * display (particles, fake blocks) is handled separately (task 6).
+ * display is handled separately (task 6): particles ({@link GasParticles}) and fake blocks of the
+ * visible mode ({@link GasFakeBlocks}).
  * <p>
  * It is a {@link SavedData}: Minecraft loads, saves and unloads it with the dimension
  * (file {@code data/createnuclear_radiation_gas.dat} of each dimension, one instance per
@@ -130,12 +131,18 @@ public class RadiationGasManager extends SavedData {
         return Collections.unmodifiableCollection(clouds.values());
     }
 
-    /** Gas update every {@link #UPDATE_INTERVAL} ticks; particles of the invisible mode every tick ({@link GasParticles}). */
+    /**
+     * Gas update every {@link #UPDATE_INTERVAL} ticks, followed by the fake blocks of the visible mode
+     * ({@link GasFakeBlocks}); particles of the invisible mode every tick ({@link GasParticles}).
+     */
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         RadiationGasManager manager = get(level);
-        if (level.getGameTime() % UPDATE_INTERVAL == 0) manager.update(level);
+        if (level.getGameTime() % UPDATE_INTERVAL == 0) {
+            manager.update(level);
+            GasFakeBlocks.afterUpdate(level, manager.concentrations);
+        }
         GasParticles.tick(level, manager.concentrations);
     }
 
