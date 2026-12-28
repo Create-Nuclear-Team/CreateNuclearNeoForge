@@ -605,7 +605,6 @@ public class CNBlocks {
             .noCollission()
             .noOcclusion()
             .noLootTable()
-            .randomTicks()
             .pushReaction(PushReaction.DESTROY)
             .isValidSpawn((state, level, pos, type) -> false)
             .isRedstoneConductor((state, level, pos) -> false)

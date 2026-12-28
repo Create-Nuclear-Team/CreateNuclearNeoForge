@@ -4,16 +4,19 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.nuclearteam.createnuclear.CNAttachmentTypes;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.content.radiation.gas.*;
+import net.nuclearteam.createnuclear.foundation.utility.CreateNuclearLang;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
 
@@ -30,11 +33,14 @@ import java.util.Locale;
  *   <li>{@code /cn radiation gas}: block at the feet of whoever runs the command;</li>
  *   <li>{@code /cn radiation gas <x y z>}: given block (must be loaded);</li>
  *   <li>{@code /cn radiation gas profile <strength>}: theoretical profile of a source, distance by distance
- *       (proximity of the sigmoid curve, rate, exposure, gain per second, time to reach each Radiation level).</li>
+ *       (proximity of the sigmoid curve, rate, exposure, gain per second, time to reach each Radiation level);</li>
+ *   <li>{@code /cn radiation gas visible on|off}: visible mode of the gas (fake blocks) for the player who runs it
+ *       only ({@link GasFakeBlocks}).</li>
  * </ul>
- * Also reachable under the old name {@code /cn radiationGas} (alias, see {@link CNCommands}).
+ * Also reachable under the old name {@code /cn radiationGas} (alias, see {@link CNCommands}), {@code visible}
+ * included.
  * <p>
- * Hard-coded text (no translation key): debug command.
+ * Hard-coded text (no translation key) for the debug readings; {@code visible} uses translation keys.
  */
 public class RadiationGasCommand {
     private static final String POS = "pos";
@@ -49,13 +55,18 @@ public class RadiationGasCommand {
                 .requires(cs -> cs.hasPermission(2)) // admins only
                 // No argument: position of the command source (the player), rounded to the block
                 .executes(ctx -> run(ctx, BlockPos.containing(ctx.getSource().getPosition())))
-                // The literal and the "pos" argument are siblings: Brigadier tries the literal first,
-                // so "profile" is never parsed as a position. Strength up to 64 to simulate
+                // The literals and the "pos" argument are siblings: Brigadier tries the literals first,
+                // so "profile" and "visible" are never parsed as a position. Strength up to 64 to simulate
                 // sources stronger than the debug block (reactor leak).
                 .then(Commands.literal("profile")
                         .then(Commands.argument(STRENGTH, IntegerArgumentType.integer(1, 64))
                                 .executes(ctx -> runProfile(ctx, IntegerArgumentType.getInteger(ctx, STRENGTH)))))
-                .then(Commands.argument(POS, BlockPosArgument.blockPos()).executes(ctx -> run(ctx, BlockPosArgument.getLoadedBlockPos(ctx, POS))));
+                .then(Commands.argument(POS, BlockPosArgument.blockPos()).executes(ctx -> run(ctx, BlockPosArgument.getLoadedBlockPos(ctx, POS))))
+                .then(Commands.literal("visible")
+                        .then(Commands.literal("on").executes(ctx -> setVisible(ctx, true)))
+                        .then(Commands.literal("off").executes(ctx -> setVisible(ctx, false)))
+                )
+                ;
     }
 
     /**
@@ -136,5 +147,24 @@ public class RadiationGasCommand {
 
     private static String levelName(int amp) {
         return amp < 0 ? "no effect" : "Radiation " + (amp + 1);
+    }
+
+    /**
+     * Turns the visible mode on or off for the player who runs the command (not for the others).
+     * Message from the keys {@code command.radiation.visible.on|off} (mode changed) and
+     * {@code command.radiation.visible.already.on|off} (mode unchanged); only {@code on} takes an argument,
+     * the range {@link GasFakeBlocks#RANGE}.
+     *
+     * @throws CommandSyntaxException if the command does not come from a player (console, command block)
+     */
+    private static int setVisible(CommandContext<CommandSourceStack> ctx, boolean on) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        boolean changed = on ? GasFakeBlocks.enable(player) : GasFakeBlocks.disable(player);
+        String key = "command.radiation.visible." + (changed ? "" : "already.") + (on ? "on" : "off");
+        Component text = on && changed
+                ? CreateNuclearLang.translateDirect(key, GasFakeBlocks.RANGE)
+                : CreateNuclearLang.translateDirect(key);
+        ctx.getSource().sendSuccess(() -> text, false);
+        return Command.SINGLE_SUCCESS;
     }
 }

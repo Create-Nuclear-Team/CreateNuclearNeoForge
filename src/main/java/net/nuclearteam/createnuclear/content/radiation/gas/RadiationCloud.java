@@ -380,7 +380,10 @@ public class RadiationCloud {
         queue.add(new Cell(key, total, d));
     }
 
-    /** Strength removed by a block; the gas block of the prototype lets the gas through like air. Package-private: used by the manager. */
+    /**
+     * Strength removed by a block; a gas block left by the old prototype (no longer cleaned up since task 6) lets the
+     * gas through like air. Package-private: used by the manager.
+     */
     static double blockingOf(BlockState state) {
         return state.getBlock() instanceof RadiationGasBlock ? 0 : RadiationBlocking.of(state);
     }
