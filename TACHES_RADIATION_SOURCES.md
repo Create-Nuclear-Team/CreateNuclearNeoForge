@@ -18,7 +18,7 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 | 3. Équilibrage | **Télémétrie étapes 1 à 5 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion, conséquences), 2 bugs corrigés | Étape 6 (notes de réglage), réglages et config |
 | 4. Blocage par les blocs | **Fait le 11-12/12/2026** : data map, gaz en Dijkstra, cache des nuages stables, murs des entités sources, télémétrie (cache, invalidations, `blocked`) | Tests faits. Questions à trancher (autres membres de l'équipe) : zones après explosion, valeur de base, valeurs de départ restantes, carte fusionnée |
 | 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Zones après explosion : première étape faite (débit selon la distance), reste l'évolution dans le temps, à trancher ; réacteur en fonctionnement reporté |
-| 6. Affichage et commandes | **Commencé le 26/12/2026** : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact, effet appliqué et dégâts, détail des zones et du biome) ; mode invisible (particules regroupées par cubes de 8×8×8, ~1,7 à 3,2 Ko/s par joueur proche) ; mode visible (`/cn radiation gas visible on\|off`, faux blocs, testé) ; nettoyage du gaz du prototype retiré | Rendu des particules à juger ; « At max dose » à revoir ; retrait des alias plus tard |
+| 6. Affichage et commandes | **Fait le 28/12/2026** (sauf le retrait des alias) : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact, effet appliqué et dégâts, détail des zones et du biome) ; mode invisible (particules regroupées par cubes, taille choisie en config client `gas_particle_group`, 8×8×8 par défaut, ~1,7 à 3,2 Ko/s par joueur proche) ; mode visible (`/cn radiation gas visible on\|off`, faux blocs, testé) ; nettoyage du gaz du prototype retiré ; tout testé | Retrait des alias plus tard |
 | 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches, lecture adaptée au débit (tâche 2), zones d'explosion lues, emplacement Curios (19/12/2026) | Revoir les seuils en jeu, recette |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
 
@@ -46,7 +46,8 @@ Prototype de départ : commit `94c21e5`. État après les commits jusqu'à `8789
 | `gas/RadiationGasExposure` | Concentration → exposition (courbe exponentielle, `curve`, `SATURATION = 15`) → dose (`MAX_DOSE = 60`) |
 | `gas/GasTuning` | Préréglages dev : `rangePerStrength`, `falloff`, `curve` |
 | `gas/RadiationGasBlock` | Rendu uniquement (faux blocs du mode visible, côté client). Plus de `randomTick` |
-| `gas/GasParticles` | Mode invisible : particules regroupées par cubes de 8×8×8, un paquet par groupe et par seconde (tâche 6) |
+| `gas/GasParticles` | Mode invisible : particules regroupées par cubes (4×4×4 à 16×16×16, choisi par chaque joueur, 8×8×8 par défaut), un paquet par groupe et par seconde (tâche 6) |
+| `gas/GasParticleGroupPacket`, `gas/GasParticlesClient` | Config client `gas_particle_group` envoyée au serveur à la connexion et à chaque changement (tâche 6) |
 | `gas/GasFakeBlocks` | Mode visible : faux blocs envoyés au seul joueur qui a lancé `/cn radiation gas visible on` (tâche 6) |
 | `capability/RadiationCapability` | Chaque tick : débits (items, biome, gaz, contacts, contagion plafonnée) → gain `× gain_speed × (1 − résistance)` → dose accumulée (rémanence puis perte linéaire) → palier → effet de 100 ticks. Paquets de dose pour les apports ponctuels |
 | `RadiationEffect` | Malus d'attributs, dégâts `2^niveau × (1 − résistance)` toutes les 5 ticks, aucun effet à résistance 1 ni pour les mutants. Ne porte plus la contagion |
@@ -521,7 +522,7 @@ Les recommandations sont des propositions, pas des décisions.
 - [ ] **Ancien monde déjà irradié** (explosion d'avant les zones) : le monde se charge sans erreur, et `biome` vaut 2,5 partout dans la zone irradiée. Vérifiable avec `/cn radiation info @s place` : « explosion zones in this dimension: 0 », aucune ligne de zone, biome à 25 → 2,5.
 - [ ] Quand ils seront faits : évolution des zones dans le temps (y compris après déchargement des chunks), nettoyage des zones restaurées, deuxième explosion sur un sol déjà irradié, plus de débit de zone sur un sol non converti (coins du carré, chunk réinscrit), réacteur en fonctionnement et proche de l'explosion.
 
-### 6. Affichage et commandes — en cours
+### 6. Affichage et commandes — fait (sauf le retrait des alias)
 
 #### Fait
 
@@ -565,7 +566,7 @@ Les recommandations sont des propositions, pas des décisions.
     - porteur : deux villageois contaminés affichent « Carrier: Dev at … », plafonds 37,50 = 0,5 × 75 et 29,64 (dose du joueur déjà en baisse) ; les autres « none » ou « No radiation data » ;
     - origine : `uranium_fluid` (débit 10) dans le fluide, `campfire` (débit 4) sur le feu de camp ;
     - tendance : montée sur le feu de camp (+1,00/s = 4 × 0,25, « Radiation 3 in 10.97 s »), rémanence (« Holding: decay in 9.40 s, 0 in 43.90 s », compte à rebours jusqu'à 0,20 s), baisse (« Decaying: 0 in 34.15 s » à −0,50/s), montée en zone d'explosion (+2,26/s = 9,04 × 0,25) ;
-    - « At max dose » : logique vue à 75 avec un débit de 11,25 (ligne `trend.max` choisie), mais avant le `runData` (clé brute). Texte traduit pas encore revu, non bloquant.
+    - « At max dose » : logique vue à 75 avec un débit de 11,25 (ligne `trend.max` choisie), mais avant le `runData` (clé brute). Texte traduit revu le 28/12/2026 (voir les tests de la tâche 6).
 - [x] **Effet appliqué et détail du lieu** (27/12/2026, sous-étape 2c) :
   - `effect` ajoute l'effet réellement appliqué (niveau, durée restante) et les dégâts par coup toutes les 5 ticks : demandés (`2^niveau`) et après résistance, avec la valeur d'armure. L'armure et les frames d'invulnérabilité s'appliquent ensuite dans `hurt` et ne sont pas comptées (constats ouverts de la tâche 3). Sans effet, la raison : `no dose`, `adapted` (mutant), `full resistance`, `not applied yet` ;
   - `place` ajoute le chunk (enregistré comme irradié ou non) et le nombre de zones de la dimension, chaque zone qui agit ici (centre, rayon, force, distance horizontale, débit ici, âge), le biome (valeur brute et débit, utilisé seulement hors zone), puis le dernier biome s'il y a des données. Le débit combiné (`max` / `sum`) reste celui de `rate` ;
@@ -615,18 +616,24 @@ Les recommandations sont des propositions, pas des décisions.
   - Vu en passant (tâche 4, pas de correction) : chaque bloc posé dans une zone où 8 nuages se recouvrent les fait tous chercher à nouveau (environ 5 ms chacun), soit une mise à jour du gaz de 38 ms (p50) à 51 ms (max) pendant la construction, contre environ 2,7 ms au repos. Une fois par seconde seulement, mais c'est un pic de tick visible (mspt moyen 6,9 ms sur la fenêtre).
   - Ensuite (28/12/2026), `visible` déplacé sous `gas`, parce que c'est le gaz qui devient visible, pas la radiation : `/cn radiation gas visible on|off` (`setVisible` dans `RadiationGasCommand`), donc aussi `/cn radiationGas visible on|off` par l'alias. Clés de langue inchangées (`command.radiation.visible.*`). Testé en jeu : la commande fonctionne à son nouvel emplacement.
 - [x] **Nettoyage du prototype retiré** (28/12/2026, étape 5) : `randomTick` de `RadiationGasBlock` et `.randomTicks()` de `CNBlocks.RADIATION_GAS` supprimés. Le bloc ne sert plus qu'au rendu des faux blocs, qui n'existent que côté client. Un vrai bloc de gaz laissé par le prototype dans un ancien monde de test n'est plus effacé : à retirer à la main (`/fill … air replace createnuclear:radiation_gas`) ; `RadiationCloud.blockingOf` le laisse toujours passer comme de l'air.
+- [x] **Taille des groupes en config client** (28/12/2026, étape 6) :
+  - le réglage de dev `GROUP_SHIFT` devient la config client `gas_particle_group` (`CNCClient`) : 2 = 4×4×4, 3 = 8×8×8 (défaut), 4 = 16×16×16. Le regroupement reste fait par le serveur : `GasParticlesClient` envoie la valeur (`GasParticleGroupPacket`, premier paquet de `CNPackets`) dès la phase de jeu, puis à chaque changement (comparaison à chaque tick client, donc sans reconnexion), et seulement à un serveur qui a le canal (`hasChannel`) ;
+  - `GasParticles` garde le choix de chaque joueur (borné entre 2 et 4 par le serveur, même si un client modifié envoie autre chose ; 3 tant que rien n'est reçu), oublié à la déconnexion et à l'arrêt du serveur. À chaque tick, les groupes sont calculés une fois par taille utilisée par les joueurs présents (hors mode visible), donc en général une ou deux fois ;
+  - testé (session `2026-12-28_15-58-08`, serveur dédié, 2 clients, 1 source de force 15, 5 989 cases) : `Dev` à 2 et `Dev2` à 4, réglés avant le lancement. Environ 142-144 paquets/s, cohérent avec ~125/s attendus pour 4×4×4 (160/s pour 7 572 cases en 3b) et quelques-uns pour 16×16×16. 78/s sur la fenêtre 400-600, `Dev` étant passé en spectateur et parti (sans doute au-delà de 32 blocs une partie du temps). Aucune erreur dans les logs du serveur et des clients. La télémétrie ne sépare pas les paquets par joueur ni par taille.
 
 #### Reste à faire
 
-- [ ] Si le rendu en 8×8×8 est trop flou ou pulse (voir les tests) : passer à une taille de groupe quelconque (par exemple 6, impossible avec le décalage binaire actuel), ou synchroniser les concentrations proches du joueur et générer les particules côté client.
+- [ ] Si aucune taille ne rend bien (voir les tests) : taille de groupe quelconque (par exemple 6, impossible avec le décalage binaire actuel), ou synchroniser les concentrations proches du joueur et générer les particules côté client.
 - [ ] Retirer les alias `/cn radiationGas` et `/cn radiationInfo` (dans `CNCommands`) quand plus personne ne les utilise.
 
 #### Tests à faire
 
-- [ ] `/cn radiation info @s rate` en restant dans une source jusqu'à `max_dose` (75) : le texte « At max dose » s'affiche (logique déjà vue, texte traduit pas encore).
+- [x] `/cn radiation info @s rate` en restant dans une source jusqu'à `max_dose` (75) : texte traduit « At max dose » affiché (28/12/2026, gaz 14,79, dose bloquée à 75,00, +0,00/s, Radiation 4).
 - [x] Mesurer avec la télémétrie le trafic réseau des particules du mode invisible, première version (27/12/2026, voir la sous-étape 3a).
 - [x] Mesurer le trafic après le regroupement (27/12/2026, voir la sous-étape 3b).
-- [ ] Juger à l'œil le rendu du nuage avec `GROUP_SHIFT = 3` (comparé à `2`) : le nuage pulse-t-il, est-il trop flou, ses bords sont-ils lisibles ? Peut être fait par un autre membre de l'équipe.
+- [x] Rendu du nuage : plus à juger pour l'équipe, chaque joueur choisit sa taille de groupe (`gas_particle_group`) selon son goût et sa connexion. Défaut gardé à 3 (8×8×8) (28/12/2026).
+- [x] Config client : deux clients réglés différemment (2 et 4) sur un serveur dédié, trafic cohérent (28/12/2026, voir l'étape 6).
+- [x] Config client : `gas_particle_group` changé dans le fichier pendant que le client tourne, connecté au serveur dédié : le nuage change sans relancer le client ni se reconnecter (28/12/2026).
 - [x] Mode visible : les faux blocs n'apparaissent que pour le joueur qui a lancé la commande (28/12/2026, serveur dédié, deux clients).
 - [x] Mode visible : reconnexion, `off`, au-delà de 48 blocs puis retour, aller-retour hors de la distance de vue, pas de particules du serveur (télémétrie), `on` deux fois (28/12/2026, voir l'étape 4).
 - [x] Mode visible : bloc posé dans le gaz, sources retirées, textes traduits de `off` et de « already invisible » (28/12/2026, voir l'étape 4).

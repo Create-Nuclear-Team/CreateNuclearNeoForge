@@ -5,11 +5,12 @@ import net.createmod.catnip.net.base.CatnipPacketRegistry;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.nuclearteam.createnuclear.content.radiation.gas.GasParticleGroupPacket;
 
 import java.util.Locale;
 
 public enum CNPackets implements BasePacketPayload.PacketTypeProvider {
-    ;
+    GAS_PARTICLE_GROUP(GasParticleGroupPacket.class, GasParticleGroupPacket.STREAM_CODEC);
 
     private final CatnipPacketRegistry.PacketType<?> type;
 
