@@ -48,9 +48,12 @@ public class RadiationEffect extends MobEffect {
     }
 
     /**
-     * Radiation damage: {@code 2^amplifier × (1 − resistance)}, every 5 ticks.
+     * Radiation damage: {@code 2^amplifier × (1 − resistance)}, every 10 ticks ({@link #shouldApplyEffectTickThisTick}).
      * The anti-radiation suit protects even when already irradiated: each piece (0.25) removes a quarter of the
      * damage. At resistance 1 the effect is not applied at all ({@code RadiationCapability.applyEffects}).
+     * The resistance is the only protection: the {@code radiation} damage type is in {@code minecraft:bypasses_armor}
+     * and {@code minecraft:bypasses_enchantments} ({@code CNDamageTypeTagsProvider}), so armor points and Protection
+     * do not reduce it. The Resistance effect still does (open question, {@code bypasses_resistance} not added).
      * Each hit is passed to the telemetry ({@link RadiationTelemetry#onRadiationDamage}) during a session.
      *
      * @param livingEntity The affected living entity.
@@ -65,7 +68,8 @@ public class RadiationEffect extends MobEffect {
             float before = livingEntity.getHealth() + livingEntity.getAbsorptionAmount();
             boolean hit = livingEntity.hurt(CNDamageSources.radiation(livingEntity.level()), damage);
             if (!livingEntity.level().isClientSide && RadiationTelemetry.isRecording()) {
-                // Health actually lost: armor, enchantments and effects are applied after the resistance
+                // Health actually lost: the Resistance effect and other mods still apply after the resistance
+                // (armor and enchantments are bypassed)
                 float lost = before - (livingEntity.getHealth() + livingEntity.getAbsorptionAmount());
                 RadiationTelemetry.onRadiationDamage(livingEntity, requested, damage, hit, lost);
             }
@@ -74,8 +78,18 @@ public class RadiationEffect extends MobEffect {
         return true;
     }
 
+    /**
+     * One hit every 10 ticks: the length of the invulnerability frames ({@code LivingEntity.invulnerableTime}).
+     * With a shorter interval, {@code hurt} refuses one hit out of two (seen with 5 ticks), so the real damage
+     * would not match {@code 2^amplifier} per hit. Damage from another source can still start the frames just
+     * before a hit, which is then refused or reduced ({@code damage_hits_ignored} stays near 0, not exactly 0).
+     *
+     * @param duration  remaining duration of the effect, in ticks
+     * @param amplifier level of the effect (unused)
+     * @return {@code true} on the ticks where {@link #applyEffectTick} deals damage
+     */
     @Override
     public boolean shouldApplyEffectTickThisTick(int duration, int amplifier) {
-        return duration % 5 == 0;
+        return duration % 10 == 0;
     }
 }

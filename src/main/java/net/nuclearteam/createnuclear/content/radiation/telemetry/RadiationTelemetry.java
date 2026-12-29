@@ -37,9 +37,10 @@ import java.util.*;
  *       <li>irradiation episodes (dose from 0 back to 0): {@code irradiation_ticks}, {@code recovery_ticks}
  *           (from the last gain to 0), {@code peak_dose};</li>
  *       <li>dose packets (potions, yellowcake, {@code /effect}): {@code packets}, {@code packet_dose};</li>
- *       <li>radiation damage (every 5 ticks): {@code damage_hits}, {@code damage_hits_ignored} (refused by
- *           {@code hurt}: invulnerability frames, creative...), {@code damage_lost} (health actually lost per hit),
- *           {@code damage_reduced} (cut after the resistance: armor, enchantments, effects), and the session totals
+ *       <li>radiation damage (every 10 ticks): {@code damage_hits}, {@code damage_hits_ignored} (refused by
+ *           {@code hurt}: invulnerability frames started by another source, creative...), {@code damage_lost}
+ *           (health actually lost per hit), {@code damage_reduced} (cut after the resistance: Resistance effect,
+ *           frames, other mods; armor and enchantments are bypassed), and the session totals
  *           {@code damage_taken} / {@code damage_avoided} (kept away by the resistance);</li>
  *       <li>deaths of irradiated entities: {@code deaths_radiation}, {@code deaths_fan_radiation},
  *           {@code deaths_other}, {@code death_irradiation_ticks}; per entity type in the subject {@code deaths}.</li>
@@ -365,21 +366,23 @@ public final class RadiationTelemetry {
     }
 
     /**
-     * One radiation damage tick ({@code RadiationEffect.applyEffectTick}, every 5 ticks). Only called while the
+     * One radiation damage tick ({@code RadiationEffect.applyEffectTick}, every 10 ticks). Only called while the
      * module is recorded, on the server.
      *
      * @param requested       damage before resistance ({@code 2^amplifier})
      * @param afterResistance damage passed to {@code hurt}
      * @param hit             result of {@code hurt}: {@code false} if the hit was ignored (invulnerability frames,
      *                        invulnerable entity, creative player)
-     * @param lost            health and absorption actually lost (armor, enchantments and effects applied)
+     * @param lost            health and absorption actually lost (Resistance effect and other mods applied; armor
+     *                        and enchantments are bypassed)
      */
     public static void onRadiationDamage(LivingEntity entity, float requested, float afterResistance, boolean hit, float lost) {
         boolean player = entity instanceof Player;
         MetricSet all = Telemetry.metrics(RadiationTelemetryModule.ID, player ? ALL_PLAYERS : ALL_MOBS);
         all.inc("damage_hits");
         if (!hit) all.inc("damage_hits_ignored");
-        // The radiation damage type does not bypass armor: what the armor and effects cut after the resistance
+        // Armor and enchantments are bypassed: what the Resistance effect, the frames (only the difference with the
+        // previous hit) or other mods cut after the resistance
         else if (lost < afterResistance) all.observe("damage_reduced", afterResistance - lost);
 
         if (lost > 0) {

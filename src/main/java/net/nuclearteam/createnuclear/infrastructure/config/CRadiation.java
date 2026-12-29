@@ -14,9 +14,12 @@ public class CRadiation extends ConfigBase {
     private static final int MAX_THRESHOLD = 1000;
 
     public final ConfigBool enabledItemRadiation = b(true, "enabled_item_radiation", Comments.enabled);
-    public final ConfigInt radiationLevel1 = i(10, 0, MAX_THRESHOLD, "radiation_level_1", Comments.radiationLevel1);
-    public final ConfigInt radiationLevel2 = i(25, 0, MAX_THRESHOLD, "radiation_level_2", Comments.radiationLevel2);
-    public final ConfigInt radiationLevel3 = i(50, 0, MAX_THRESHOLD, "radiation_level_3", Comments.radiationLevel3);
+    // No-effect threshold (decided 29/12/2026, value to find by tests). Its max (1) and the min of radiation_level_1..3
+    // (1) keep it below Radiation II without any order check
+    public final ConfigFloat radiationLevel0 = f(0F, 0F, 1F, "radiation_level_0", Comments.radiationLevel0);
+    public final ConfigInt radiationLevel1 = i(10, 1, MAX_THRESHOLD, "radiation_level_1", Comments.radiationLevel1);
+    public final ConfigInt radiationLevel2 = i(25, 1, MAX_THRESHOLD, "radiation_level_2", Comments.radiationLevel2);
+    public final ConfigInt radiationLevel3 = i(50, 1, MAX_THRESHOLD, "radiation_level_3", Comments.radiationLevel3);
     public final ConfigInt amplifierLevel0 = i(0, 0, 10, "amplifier_level_0", Comments.amplifierLevel0);
     public final ConfigInt amplifierLevel1 = i(1, 0, 10, "amplifier_level_1", Comments.amplifierLevel1);
     public final ConfigInt amplifierLevel2 = i(2, 0, 10, "amplifier_level_2", Comments.amplifierLevel2);
@@ -55,13 +58,16 @@ public class CRadiation extends ConfigBase {
     private static class Comments {
         static String enabled = "Global radiation switch. When disabled, no radiation effect is applied at all: "
                 + "items, biomes, contagion and radiation gas. The key name is kept for compatibility.";
+        static String radiationLevel0 = "Accumulated dose up to which no Radiation effect applies (no-effect threshold).\n"
+                + "Above it, Radiation I applies (amplifier_level_0). 0 = any dose gives Radiation I.\n"
+                + "At most 1, so it always stays below radiation_level_1.";
         static String radiationLevel1 = "Accumulated dose from which Radiation II applies (amplifier_level_1).\n"
-                + "Any dose above 0 and below this threshold applies Radiation I (amplifier_level_0).";
+                + "Any dose above radiation_level_0 and below this threshold applies Radiation I (amplifier_level_0).";
         static String radiationLevel2 = "Accumulated dose from which Radiation III applies (amplifier_level_2). "
                 + "Should be greater than radiation_level_1.";
         static String radiationLevel3 = "Accumulated dose from which Radiation IV applies (amplifier_level_3). "
                 + "Should be greater than radiation_level_2.";
-        static String amplifierLevel0 = "Effect amplifier applied above 0 and below radiation_level_1 (0 = Radiation I).";
+        static String amplifierLevel0 = "Effect amplifier applied above radiation_level_0 and below radiation_level_1 (0 = Radiation I).";
         static String amplifierLevel1 = "Effect amplifier applied from radiation_level_1 (1 = Radiation II).";
         static String amplifierLevel2 = "Effect amplifier applied from radiation_level_2 (2 = Radiation III).";
         static String amplifierLevel3 = "Effect amplifier applied from radiation_level_3 (3 = Radiation IV).";
@@ -94,7 +100,7 @@ public class CRadiation extends ConfigBase {
                 + "Any new gain restarts the delay.";
         static String decayPerSecond = "Accumulated dose lost per second once decay_delay has passed.";
         static String effectDosePerSecond = "A Radiation effect applied from outside (potion, yellowcake, /effect, other mods) "
-                + "is converted into a one-off dose: the threshold of its level (0 for Radiation I, then radiation_level_1..3) "
+                + "is converted into a one-off dose: the threshold of its level (radiation_level_0 for Radiation I, then radiation_level_1..3) "
                 + "+ seconds × this value, before resistance. The effect gives its level; its duration adds a margin.\n"
                 + "Example with 0.1: Radiation potion I (45 s) => 4.5; potion II (20 s) => 12; yellowcake (Radiation III, 30 s) => 28.";
         static String contagionCoefficient = "Contagion between entities is capped: an irradiated entity cannot raise a "

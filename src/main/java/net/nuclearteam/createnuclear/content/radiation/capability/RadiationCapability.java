@@ -339,12 +339,14 @@ public class RadiationCapability {
     }
 
     /**
-     * Accumulated dose from which an effect amplifier applies: 0 for Radiation I, then {@code radiation_level_1..3}.
-     * Assumes the default {@code amplifier_level_N = N} mapping.
+     * Accumulated dose from which an effect amplifier applies: {@code radiation_level_0} (no-effect threshold) for
+     * Radiation I, then {@code radiation_level_1..3}. Assumes the default {@code amplifier_level_N = N} mapping.
+     * For Radiation I, the margin added on top ({@code effect_dose_per_second}) is what puts the dose above the
+     * threshold: with a margin of 0, the dose stays on it and gives no effect.
      */
     private static double levelThreshold(int amplifier) {
         CRadiation config = CNConfigs.server().radiation;
-        if (amplifier <= 0) return 0;
+        if (amplifier <= 0) return config.radiationLevel0.get();
         if (amplifier == 1) return config.radiationLevel1.get();
         if (amplifier == 2) return config.radiationLevel2.get();
         return config.radiationLevel3.get();
@@ -564,21 +566,22 @@ public class RadiationCapability {
 
     /**
      * Radiation effect amplifier for a given accumulated dose, following the configured thresholds
-     * ({@code radiation_level_1..3} and {@code amplifier_level_0..3}).
+     * ({@code radiation_level_0..3} and {@code amplifier_level_0..3}).
      * <p>
-     * Shared by {@link #tickRadiation} (then {@link #applyEffects}) and the debug command ({@code /cn radiation gas profile}),
-     * so both always agree.
+     * Shared by {@link #tickRadiation} (then {@link #applyEffects}), the entity sources
+     * ({@link EntityRadiationSource#level}) and the debug commands ({@code /cn radiation gas profile}), so they
+     * always agree.
      * <p>
-     * Levels: above 0 -> {@code amplifier_level_0} (Radiation I); from {@code radiation_level_1} ->
+     * Levels: up to {@code radiation_level_0} included -> no effect (no-effect threshold, 0 by default: a dose of 0
+     * never gives an effect); above it -> {@code amplifier_level_0} (Radiation I); from {@code radiation_level_1} ->
      * {@code amplifier_level_1} (II); from {@code radiation_level_2} -> III; from {@code radiation_level_3} -> IV.
      *
      * @param dose accumulated dose
      * @return the amplifier to apply, or -1 if no effect should be applied
      */
     public static int getAmplifier(double dose) {
-        if (dose <= 0) return -1;
-
         CRadiation config = CNConfigs.server().radiation;
+        if (dose <= config.radiationLevel0.get()) return -1;
         if (dose < config.radiationLevel1.get()) return config.amplifierLevel0.get();
         if (dose < config.radiationLevel2.get()) return config.amplifierLevel1.get();
         if (dose < config.radiationLevel3.get()) return config.amplifierLevel2.get();

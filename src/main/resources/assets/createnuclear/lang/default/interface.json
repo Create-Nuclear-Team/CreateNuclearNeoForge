@@ -118,7 +118,7 @@
   "createnuclear.command.radiation.info.carrier.unloaded": "- Carrier: not loaded",
   "createnuclear.command.radiation.info.effect.applied": "- Effect: Radiation %s, %s s left",
   "createnuclear.command.radiation.info.effect.none": "- Effect: none (%s)",
-  "createnuclear.command.radiation.info.damage": "- Damage per hit (every 5 ticks): %s after resistance, %s requested; armor %s and invulnerability frames not counted",
+  "createnuclear.command.radiation.info.damage": "- Damage per hit (every 10 ticks): %s after resistance, %s requested; armor and Protection ignored, Resistance effect not counted",
   "createnuclear.command.radiation.info.zone.chunk": "- Irradiated chunk: %s, explosion zones in this dimension: %s",
   "createnuclear.command.radiation.info.zone": "- Zone: center %s %s %s, radius %s, strength %s, distance %s, rate %s, age %s s",
   "createnuclear.command.radiation.info.biome": "- Biome: %s, value %s, rate %s (used only outside a zone)",

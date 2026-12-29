@@ -250,7 +250,7 @@ public class RadiationInfoCommand {
     /**
      * Where the dose goes at the pace of the last tick ({@link RadiationCapability#getDosePerSecond}):
      * <ul>
-     *   <li>rising: next threshold ({@code radiation_level_1..3}, then {@code max_dose}) and time to reach it;</li>
+     *   <li>rising: next threshold ({@code radiation_level_0..3}, then {@code max_dose}) and time to reach it;</li>
      *   <li>decaying: time to 0 at {@code decay_per_second};</li>
      *   <li>at {@code max_dose} with a rate: the gain is cut, the dose stays;</li>
      *   <li>otherwise (decay delay, or contagion stopped at its cap): time before the decay starts, then to 0.</li>
@@ -266,7 +266,8 @@ public class RadiationInfoCommand {
         if (perSecond > 0) {
             double next;
             String name;
-            if (dose < config.radiationLevel1.get()) { next = config.radiationLevel1.get(); name = "Radiation 2"; }
+            if (dose <= config.radiationLevel0.get()) { next = config.radiationLevel0.get(); name = "Radiation 1"; }
+            else if (dose < config.radiationLevel1.get()) { next = config.radiationLevel1.get(); name = "Radiation 2"; }
             else if (dose < config.radiationLevel2.get()) { next = config.radiationLevel2.get(); name = "Radiation 3"; }
             else if (dose < config.radiationLevel3.get()) { next = config.radiationLevel3.get(); name = "Radiation 4"; }
             else { next = config.maxDose.get(); name = "max dose"; }
@@ -326,9 +327,11 @@ public class RadiationInfoCommand {
 
     /**
      * {@code effect}: resistance and protection state, then the Radiation effect actually applied (level, time left)
-     * with the damage per hit, every 5 ticks ({@code RadiationEffect}): requested {@code 2^amplifier}, and after
-     * resistance. Armor and invulnerability frames are applied later by {@code hurt}, not counted here.
-     * Without effect, the reason: no dose, adapted (mutant), full resistance, or not applied yet (next tick).
+     * with the damage per hit, every 10 ticks ({@code RadiationEffect}): requested {@code 2^amplifier}, and after
+     * resistance. Armor points and Protection do not apply to this damage ({@code bypasses_armor},
+     * {@code bypasses_enchantments}); the Resistance effect is applied later by {@code hurt}, not counted here.
+     * Without effect, the reason: no dose, adapted (mutant), full resistance, below the no-effect threshold
+     * ({@code radiation_level_0}), or not applied yet (next tick).
      *
      * @param cap {@code null} without radiation data (reason "no dose")
      */
@@ -353,13 +356,15 @@ public class RadiationInfoCommand {
                     effect.isInfiniteDuration() ? "infinite" : format(effect.getDuration() / 20.0)))
                 .newLine()
                 .add(CreateNuclearLang.translate("command.radiation.info.damage",
-                    format(requested * (1.0 - resistance)), format(requested), living.getArmorValue()))
+                    format(requested * (1.0 - resistance)), format(requested)))
                 .newLine();
         } else {
             String reason;
             if (cap == null || cap.getDose() <= 0) reason = "no dose";
             else if (RadiationCapability.isAdapted(living)) reason = "adapted";
             else if (resistance >= 1.0) reason = "full resistance";
+            // Same rule as RadiationCapability.getAmplifier: a dose up to radiation_level_0 gives no effect
+            else if (cap.getDose() <= CNConfigs.server().radiation.radiationLevel0.get()) reason = "below threshold";
             else reason = "not applied yet";
             builder.add(CreateNuclearLang.translate("command.radiation.info.effect.none", reason)).newLine();
         }

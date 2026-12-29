@@ -164,7 +164,7 @@
   "createnuclear.command.radiation.info.carrier.none": "- Carrier: none",
   "createnuclear.command.radiation.info.carrier.unloaded": "- Carrier: not loaded",
   "createnuclear.command.radiation.info.contact": "- Contact: %s, rate %s (%s ticks left)",
-  "createnuclear.command.radiation.info.damage": "- Damage per hit (every 5 ticks): %s after resistance, %s requested; armor %s and invulnerability frames not counted",
+  "createnuclear.command.radiation.info.damage": "- Damage per hit (every 10 ticks): %s after resistance, %s requested; armor and Protection ignored, Resistance effect not counted",
   "createnuclear.command.radiation.info.decay": "- Decay starts in: %s s",
   "createnuclear.command.radiation.info.dose": "- Accumulated dose: %s (%s)",
   "createnuclear.command.radiation.info.effect.applied": "- Effect: Radiation %s, %s s left",

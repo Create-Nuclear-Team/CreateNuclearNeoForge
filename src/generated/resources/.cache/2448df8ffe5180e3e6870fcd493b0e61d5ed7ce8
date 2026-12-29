@@ -1,2 +1,4 @@
-// 1.21.1	2026-08-08T17:51:45.3883913	CreateNuclear Damage Type Tags
+// 1.21.1	2026-12-29T19:14:46.3313231	CreateNuclear Damage Type Tags
+f0b767d05cb330107b1038b0314021cb41d426e5 data/minecraft/tags/damage_type/bypasses_armor.json
+f0b767d05cb330107b1038b0314021cb41d426e5 data/minecraft/tags/damage_type/bypasses_enchantments.json
 be715fe45426c240c8e1dd1b8c5fa096f8453d88 data/minecraft/tags/damage_type/no_knockback.json
