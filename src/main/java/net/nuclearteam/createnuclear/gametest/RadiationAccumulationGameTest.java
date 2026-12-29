@@ -21,7 +21,7 @@ import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
 
 /**
- * Coverage for the accumulation model ({@link RadiationCapability}, task 2 part 2): dose packets, conversion of an
+ * Coverage for the accumulation model ({@link RadiationCapability}): dose packets, conversion of an
  * external Radiation effect, level from the accumulated dose, decay, contagion cap, resistance 1.
  * <p>
  * Each test spawns a pig on the empty platform (no gas, plain biome, no items: no other rate) and calls

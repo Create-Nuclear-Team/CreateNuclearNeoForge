@@ -10,7 +10,7 @@ import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import net.nuclearteam.createnuclear.CreateNuclear;
 
 /**
- * Radiation blocking value of a block (task 4): strength lost by a radiation going through it.
+ * Radiation blocking value of a block: strength lost by a radiation going through it.
  * <p>
  * Same unit as the strength of the sources: a source of strength 40 behind a plank (10) acts as a
  * source of 30. Values add up along a path; the radiation stops when the remaining strength reaches 0.
@@ -23,7 +23,10 @@ import net.nuclearteam.createnuclear.CreateNuclear;
  * @param value strength removed by one block, 0 or more
  */
 public record RadiationBlocking(double value) {
-    /** Blocking of a block missing from the data map (air excepted). Dev value; moves to the server config in task 3. */
+    /**
+     * Blocking of a block missing from the data map (air excepted). A constant, not a config key: admins already set
+     * any block through the data map.
+     */
     public static final double BASE = 15.0;
 
     /** A blocking value: 0 or more. */

@@ -22,7 +22,7 @@ import java.util.*;
  * Exposure side of the {@value RadiationTelemetryModule#ID} module, called by
  * {@code RadiationCapability.tickRadiation} for every entity with a dose or receiving radiation.
  * <p>
- * Follows the <b>accumulation model</b> (task 2): every source is a rate, the rates fill an accumulated dose, and
+ * Follows the <b>accumulation model</b>: every source is a rate, the rates fill an accumulated dose, and
  * the Radiation level follows that dose. Two levels of detail, recorded at the same time:
  * <ul>
  *   <li><b>aggregated</b>, always: subjects {@code all_players} and {@code all_mobs}.
@@ -128,7 +128,7 @@ public final class RadiationTelemetry {
     private RadiationTelemetry() {}
 
     /**
-     * What happened to an entity during one radiation tick (accumulation model, task 2).
+     * What happened to an entity during one radiation tick (accumulation model).
      * Rates are before resistance; gains are the dose actually added this tick.
      *
      * @param items        rate of the carried items ({@code item_rate_factor} applied)

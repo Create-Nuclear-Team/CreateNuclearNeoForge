@@ -13,7 +13,7 @@ import net.nuclearteam.createnuclear.CreateNuclear;
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 
 /**
- * Client side of the gas particle group size (task 6, step 6): sends the value of the client config
+ * Client side of the gas particle group size: sends the value of the client config
  * ({@code gas_particle_group}) to the server when connecting, and again whenever it changes, so a change made in the
  * config menu applies without reconnecting. The particles themselves are grouped by the server ({@link GasParticles}).
  */

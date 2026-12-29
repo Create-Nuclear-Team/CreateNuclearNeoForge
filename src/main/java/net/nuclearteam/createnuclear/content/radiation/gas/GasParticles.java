@@ -20,12 +20,12 @@ import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTeleme
 import java.util.*;
 
 /**
- * Invisible mode of the gas (task 6, step 3): green dust particles sent by the server to the players near the
+ * Invisible mode of the gas: green dust particles sent by the server to the players near the
  * cloud, so the gas, which is not a block, can be seen. Default mode; the players in visible mode
  * ({@link GasFakeBlocks}) receive no particle from here.
  * <p>
- * The cells are grouped in cubes of {@code 2^shift} blocks (step 3b). The size is chosen by each player in the client
- * config ({@code gas_particle_group}, step 6), sent by {@link GasParticleGroupPacket} and clamped between
+ * The cells are grouped in cubes of {@code 2^shift} blocks. The size is chosen by each player in the client
+ * config ({@code gas_particle_group}), sent by {@link GasParticleGroupPacket} and clamped between
  * {@link #MIN_GROUP_SHIFT} and {@link #MAX_GROUP_SHIFT}; {@link #DEFAULT_GROUP_SHIFT} until the client has sent it.
  * The groups are computed once per size in use, so usually once or twice per tick.
  * <p>
@@ -39,9 +39,9 @@ import java.util.*;
  * average density as one particle per cell. They are spread around the centre of the group weighted by these
  * chances, with a gaussian spread of a quarter of the size of the group.
  * <p>
- * Step 3a (one packet per particle) was measured too heavy: about 37 KB/s per nearby player for one source of
+ * One packet per particle, without groups, was measured too heavy: about 37 KB/s per nearby player for one source of
  * strength 15. Network traffic still grows with the size of the cloud and the number of nearby players; it is
- * measured by the telemetry ({@link GasTelemetry#onParticles}). If it is still too heavy, the plan is to sync the
+ * measured by the telemetry ({@link GasTelemetry#onParticles}). If it is still too heavy, an option is to sync the
  * nearby concentrations and spawn the particles on the client instead.
  */
 @EventBusSubscriber(modid = CreateNuclear.MOD_ID)
@@ -53,14 +53,14 @@ public final class GasParticles {
 
     /**
      * Smallest group size, as a power of 2: cubes of 4×4×4 cells. Below that the traffic comes back close to one
-     * packet per particle (step 3a), so the server refuses it even from a modified client.
+     * packet per particle, so the server refuses it even from a modified client.
      */
     public static final int MIN_GROUP_SHIFT = 2;
     /** Largest group size, as a power of 2: cubes of 16×16×16 cells, the lightest and blurriest cloud. */
     public static final int MAX_GROUP_SHIFT = 4;
     /**
      * Group size of the client config by default, and on the server until the client has sent its own: cubes of
-     * 8×8×8 cells. Measured on 27/12/2026 with one source of strength 15: about 160 packets/s per nearby player
+     * 8×8×8 cells. Measured with one source of strength 15: about 160 packets/s per nearby player
      * at 2 (4×4×4) and 26 packets/s at 3, against about 590 with one packet per particle.
      */
     public static final int DEFAULT_GROUP_SHIFT = 3;

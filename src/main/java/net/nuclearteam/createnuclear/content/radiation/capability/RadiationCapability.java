@@ -44,7 +44,7 @@ import java.util.*;
 /**
  * Radiation state of an entity ({@code RADIATION} attachment) and the radiation tick.
  * <p>
- * <b>Accumulation model</b> (task 2, part 2): every source is a <b>rate</b>, and the rates fill an
+ * <b>Accumulation model</b>: every source is a <b>rate</b>, and the rates fill an
  * <b>accumulated dose</b>; the Radiation level follows that dose ({@link #getAmplifier}), not the instantaneous
  * exposure. Per tick:
  * <ul>

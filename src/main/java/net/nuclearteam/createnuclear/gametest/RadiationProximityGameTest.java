@@ -14,7 +14,7 @@ import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
  * ({@link RadiationCloud#concentrationAt}, {@link RadiationGasExposure#exposurePercent}).
  * <p>
  * Pure computations: no block is placed, the structure is only required by the GameTest framework.
- * Expected values are the reference table of the task plan ({@code TACHES_RADIATION_SOURCES.md}, task 2).
+ * Expected values: the reference table of the default curve, listed on {@link #defaultCurveMatchesReferenceTable}.
  */
 @GameTestHolder(CreateNuclear.MOD_ID)
 @PrefixGameTestTemplate(false)

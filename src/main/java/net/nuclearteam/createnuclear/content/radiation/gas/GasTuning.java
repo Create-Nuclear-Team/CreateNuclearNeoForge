@@ -10,10 +10,11 @@ import net.nuclearteam.createnuclear.content.radiation.RadiationProximity;
  * (hot swap does not recreate the constants of an already loaded enum), then compare with
  * {@code /cn radiation gas profile <strength>}.
  * <p>
- * Whatever server admins should be able to tune will move to the config in task 3 (balancing).
+ * None of these values is exposed to server admins: the curve and the range are shared by every source, so
+ * changing them rebalances the whole radiation system.
  */
 public enum GasTuning {
-    /** Current values: reference curve of the task plan (1/10 at the edge, 3/10 halfway, 8/10 at 3/10). */
+    /** Current values: reference curve (1/10 at the edge, 3/10 halfway, 8/10 at 3/10). */
     DEFAULT(1.0, RadiationProximity.DEFAULT);
     // Example of a preset to compare (gentler rise, higher edge):
     // SOFT(1.0, new RadiationProximity(0.2, 8.0, 0.45));

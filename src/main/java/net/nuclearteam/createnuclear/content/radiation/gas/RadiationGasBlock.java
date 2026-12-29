@@ -23,7 +23,7 @@ import org.joml.Vector3f;
  * placed in the world by the server. It is used for the fake blocks sent only to the players who
  * enable the visible mode ({@link GasFakeBlocks}); {@link #CONCENTRATION} is then just a display level 1..15.
  * <p>
- * No random tick anymore (task 6, step 5): the gas blocks really placed by the old prototype are no longer
+ * No random tick anymore: the gas blocks really placed by the old prototype are no longer
  * cleaned up automatically. In an old test world, remove them by hand
  * ({@code /fill ... air replace createnuclear:radiation_gas}).
  */

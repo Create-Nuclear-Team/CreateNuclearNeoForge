@@ -15,7 +15,7 @@ import javax.annotation.Nullable;
 import java.util.*;
 
 /**
- * Contagion side of the {@value RadiationTelemetryModule#ID} module (accumulation model, task 2), called by
+ * Contagion side of the {@value RadiationTelemetryModule#ID} module (accumulation model), called by
  * {@code RadiationCapability.applyContactRate} and {@code applyEntityContagion} (each application) and by
  * {@link RadiationTelemetry} (each exposure tick).
  * <p>
@@ -32,8 +32,8 @@ import java.util.*;
  *   <li>applications and episode starts per origin ({@code applied_<origin>}, {@code started_<origin>});</li>
  *   <li>contribution of each entity source: {@code entity_rate} (rate received), {@code entity_distance},
  *       {@code carrier_level} (display level, 1 = Radiation I), {@code carrier_strength}, {@code entity_blocked}
- *       (blocking crossed by the ray, task 4);</li>
- *   <li>rays stopped by walls (task 4): {@code entity_blocked_out} (target in range but no rate left) and
+ *       (blocking crossed by the ray);</li>
+ *   <li>rays stopped by walls: {@code entity_blocked_out} (target in range but no rate left) and
  *       {@code entity_blocked_out_value} (blocking crossed);</li>
  *   <li>cap: {@code ticks_entity_gaining} (the entity contagion adds dose), {@code ticks_entity_capped} (the cap cut
  *       it, fully or partly);</li>

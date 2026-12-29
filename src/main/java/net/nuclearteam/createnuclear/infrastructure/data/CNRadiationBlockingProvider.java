@@ -15,11 +15,11 @@ import net.nuclearteam.createnuclear.content.radiation.RadiationBlocking;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Starting values of the {@code createnuclear:radiation_blocking} data map (task 4).
+ * Starting values of the {@code createnuclear:radiation_blocking} data map.
  * <p>
  * Scale: {@link RadiationBlocking#BASE} (15, any stone-like block, not listed) fully stops a strength-15 source.
  * Light blocks (plants, torches) are listed at 0 rather than special-cased in code.
- * Starting points only: tuned with the telemetry in task 3.
+ * Starting points only, to tune with the telemetry ({@code entity_blocked}, gas {@code blocked}).
  * <p>
  * A block should get a single value: avoid listing a block both directly and through one of its tags.
  */

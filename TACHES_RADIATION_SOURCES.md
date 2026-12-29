@@ -2,6 +2,18 @@
 
 Section 1.1 de la feuille de route. Branche : `wip`.
 
+## Règle pour les commentaires et javadocs (validée le 29/12/2026)
+
+Le code doit se comprendre sans ce document. Ce fichier change et finira par disparaître.
+
+- Pas de numéro de tâche, d'étape ou de partie (`task 4`, `step 3b`), ni de nom de ce fichier, dans le code. Écrire ce que le renvoi voulait dire : `(task 4)` devient « cache of stable clouds ».
+- Pas de date de décision ou de test (`decided 29/12/2026`). Donner la raison à la place.
+- Une mesure qui justifie une valeur peut rester, sans date et avec son contexte (« about 160 packets/s per nearby player with one source of strength 15 »).
+- Travail futur : `TODO` avec ce qui reste à faire, pas « in task 3 ». Si c'est fait ou abandonné, supprimer.
+- Gametests : décrire ce que le test vérifie ; si un tableau de référence sert, recopier les valeurs attendues dans la javadoc.
+- Javadoc : rôle de la classe ou de la fonction, entrées, sorties, limites. Commentaire : le « pourquoi » qui ne se voit pas dans le code.
+- Les dates, numéros de tâche et décisions restent ici, dans ce fichier.
+
 ## Objectif
 
 - Un nouveau bloc Radiation Source émet des radiations autour de lui.
@@ -256,6 +268,9 @@ Avant (`RadiationEffect.onContaminate`, via `VicinityEffect`) : tous les 5 ticks
 
 But : **collecter** les informations utiles à l'équilibrage avec la télémétrie, puis régler et exposer les valeurs en config.
 
+- Pendant la collecte, un problème de gameplay vu dans les sessions (par exemple une contagion qui s'entretient toute seule) est noté dans ce fichier, pas corrigé : on ajoute plutôt des mesures si elles manquent.
+- Le rapport final n'est fait qu'à la demande, une fois la collecte finie.
+
 #### Fait
 
 ##### Télémétrie
@@ -334,6 +349,54 @@ Règle de tri : en **config serveur**, l'équilibrage qu'un admin peut vouloir c
 - O2 (sans objet pour l'instant) : paramètres de gaz par émetteur (`RadiationEmitter` qui fournit sa courbe et sa portée) plutôt que valeurs globales. Ne se pose plus puisque rien n'est exposé (V5) ; à rouvrir avec la tâche 8 si un addon en a besoin.
 - [ ] **Exposer en config** `CRadiation` ce qui doit être réglable par les admins de serveur.
 - [ ] **Rapport** généré depuis les sessions de télémétrie, à la fin de la tâche. À garder en tête : depuis le 29/12/2026 l'armure et Protection sont ignorées, donc `damage_reduced` ne compte plus que les frames d'invulnérabilité (coups juste après un changement de niveau), l'effet Résistance et les réductions d'autres mods. Les sessions d'avant cette date mélangent encore armure et frames (voir le constat plus bas).
+
+##### Rapport – Journal de conception (29/12/2026)
+
+Le rapport sert à la liste « Régler » : chaque réglage doit avoir au moins un scénario qui le mesure.
+
+**Validé**
+
+- V9 (29/12/2026). Les gametests qui ont besoin d'un joueur créent leur propre `ServerPlayer` à la main (en survie, `doTick()` appelé à chaque tick par le test, joueur retiré à la fin), pas `makeMockServerPlayerInLevel()` (voir H2).
+- V10 (29/12/2026, tranche O3). Le rapport est produit par un outil : un seul code de calcul en Java simple (aucune classe Minecraft), qui lit les `telemetry.log`, lancé par une **tâche Gradle** et testé par **JUnit** sur de petits faux logs. Il lit n'importe quel dossier de sessions (gametests ou manuelles). Pas de commande Minecraft pour l'instant ; elle pourra se brancher plus tard sur le même code. Écartés : JUnit comme générateur (un test réussit ou échoue, il ne sort pas de rapport) et un sink de télémétrie (une seule session à la fois, alors que le rapport en compare plusieurs).
+- V11 (29/12/2026). Le code reste dans `src/main` pour l'instant : quelques Ko de plus dans un jar de 8,15 Mo, d'autres réductions de taille passent avant, et il sera facile à déplacer dans un source set à part.
+- V12 (29/12/2026, tranche O5). `TelemetryFormat` (sans dépendance Minecraft) ne fait qu'écrire : un lecteur est ajouté à côté de lui et fait l'inverse (guillemets, `\` et sauts de ligne échappés). Test JUnit aller-retour : une ligne écrite par `TelemetryFormat`, relue, redonne les mêmes valeurs, pour qu'un changement de format casse le test.
+
+**Proposé** (rien de décidé)
+
+- P1. Scénarios :
+
+  | # | Scénario | Mesure | Réglages concernés |
+  |---|---|---|---|
+  | 1 | Entité immobile à plusieurs distances d'une source (pied, milieu, bord) | temps jusqu'à Radiation I à IV, dose max, temps de récupération | courbe, vitesse de gain, seuil, rémanence |
+  | 2 | Chaque source seule : items, biome, zone d'explosion, 4 contacts | débit, temps jusqu'à chaque niveau | débits items, biome, contacts |
+  | 3 | Combinaison de 0 à 4 pièces | `dose_avoided`, dégâts reçus | résistance |
+  | 4 | Morts par type de mob (chauve-souris, villageois, zombie, joueur) et par niveau | temps jusqu'à la mort | dégâts `2^niveau`, seuil |
+  | 5 | Groupe de mobs irradiés sans source | `max_generation`, `ticks_entity_capped` | coefficient et rayon de contagion |
+  | 6 | Source derrière des murs de plusieurs matériaux | `blocked`, débit restant | valeurs de blocage |
+  | 7 | Coût du gaz : 1, 3, 18 sources ; croissance, stable, blocs modifiés | `update_ms`, mspt | étalement, délai |
+  | 8 | Fins d'épisode `discarded` et `unloaded_to_chunk` | épisode bien fermé | fiabilité des données |
+  | 9 | Paquets de dose (potion, yellowcake) | dose ajoutée | `effect_dose_per_second` |
+
+- P2. Trois niveaux :
+  - **Tableau calculé**, automatique, sans monde (JUnit dans `src/test` ou gametest de calcul pur) : temps jusqu'à chaque palier et temps de récupération, par débit et par résistance (scénarios 1, 2, 3, 9). La télémétrie sert ensuite à vérifier que le jeu suit le calcul.
+  - **Lot de gametests avec télémétrie** (scénarios 4, 5, 6, `discarded`) : `TelemetrySession.start(server, …)` est public, un gametest peut ouvrir une session, poser les sources, attendre N ticks et fermer. Lot dédié lancé seul, une session par scénario, structures espacées : un nuage de force 15 dépasse une structure de test, et une session enregistre tout le serveur. À relancer après chaque réglage (remplace « rejouer des sessions » des tests à faire).
+  - **Sessions manuelles** : vrai joueur, `unloaded_to_chunk` (la zone de gametest reste chargée), réseau, particules, Geiger, ressenti.
+- P3. Coût du gaz (scénario 7) gardé en manuel tant que l'étalement n'est pas codé : les ms dépendent de la machine et ne se comparent qu'avant / après sur la même machine.
+- P4. Ne prendre que les sessions faites avec le modèle actuel (après le 29/12/2026 pour les dégâts, l'armure et le seuil). 36 sessions (2,5 Mo) existent, la plupart avec d'anciennes valeurs.
+
+**Hypothèse** (vérifiée dans le code de Minecraft / NeoForge 21.1.247, pas encore en jeu)
+
+- H2. Faux joueur de gametest :
+  - `helper.makeMockServerPlayerInLevel()` (marqué à supprimer) crée un `ServerPlayer` **toujours en créatif** (`isCreative()` forcé à `true`) : la dose monte, mais `hurt` refuse les dégâts.
+  - `EntityTickEvent.Pre` est envoyé par `ServerLevel.tickNonPassenger` pour toutes les entités, joueurs compris : `tickRadiation` tourne pour le faux joueur.
+  - `ServerPlayer.tick()` n'appelle pas `LivingEntity.tick()` : c'est `doTick()`, appelé par la connexion (`ServerGamePacketListenerImpl.tick`), qui le fait. La connexion du faux joueur n'est pas mise à jour par le serveur, donc les effets ne tournent pas : pas de coup de radiation, durée de l'effet figée.
+  - Contournement possible : un `ServerPlayer` créé par le test (même code que le helper, `isCreative()` à `false`), et `player.doTick()` appelé à chaque tick par le test, puis le joueur retiré à la fin. À confirmer par un gametest de 20 ticks dans le gaz (dose, effet, dégâts).
+
+**Ouvert**
+
+- O3. ~~Produire le rapport : lecture des logs ou outil~~ : tranché par V10.
+- O4. Le tableau calculé dépend de la question de la bordure du nuage (piste B : le plancher change, tous les chiffres aussi).
+- O5. ~~Lecture des lignes~~ : tranché par V12.
 
 ##### Constats ouverts
 

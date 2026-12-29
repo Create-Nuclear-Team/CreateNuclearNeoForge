@@ -60,7 +60,7 @@ public class RadiationCloud {
         PAUSED
     }
 
-    /** Why a cached search was dropped (task 4). Telemetry only: counted per source by {@code GasTelemetry}. */
+    /** Why a cached search was dropped. Telemetry only: counted per source by {@code GasTelemetry}. */
     public enum Invalidation {
         /** A visited block, or a block next to one, changed its blocking value ({@link #onBlockChanged}). */
         BLOCK("invalidated_block"),
@@ -83,7 +83,7 @@ public class RadiationCloud {
     private Status status = Status.GROWING;
     private int lastCells; // blocks with gas after the last update
 
-    // Cache (task 4): result of the last search, reused while the cloud is stable (FULL or ENCLOSED).
+    // Cache of stable clouds: result of the last search, reused while the cloud is stable (FULL or ENCLOSED).
     // Never saved: a loaded cloud always runs its first search.
     private Long2DoubleOpenHashMap cached; // null = search again on the next update
     private LongSet visited;              // blocks reached by the cached search, to detect a change that matters
@@ -300,8 +300,8 @@ public class RadiationCloud {
     }
 
     /**
-     * Range (in blocks of effective distance) of the strength left behind walls: {@code R'} of the task plan.
-     * Equals {@link #rangeFor(int)} when nothing was blocked.
+     * Range (in blocks of effective distance) of the strength left behind walls ({@code R'}):
+     * {@code remaining × rangePerStrength}, rounded up, so a weakened source also reaches less far. Equals {@link #rangeFor(int)} when nothing was blocked.
      */
     public static double remainingRange(double remaining) {
         return Math.ceil(remaining * GasTuning.ACTIVE.rangePerStrength);
@@ -381,7 +381,7 @@ public class RadiationCloud {
     }
 
     /**
-     * Strength removed by a block; a gas block left by the old prototype (no longer cleaned up since task 6) lets the
+     * Strength removed by a block; a gas block left by the old prototype (no longer cleaned up automatically) lets the
      * gas through like air. Package-private: used by the manager.
      */
     static double blockingOf(BlockState state) {

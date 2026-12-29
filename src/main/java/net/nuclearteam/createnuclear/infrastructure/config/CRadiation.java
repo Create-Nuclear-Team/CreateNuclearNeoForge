@@ -14,10 +14,9 @@ public class CRadiation extends ConfigBase {
     private static final int MAX_THRESHOLD = 1000;
 
     public final ConfigBool enabledItemRadiation = b(true, "enabled_item_radiation", Comments.enabled);
-    // No-effect threshold (decided 29/12/2026). 0.5 is a first value to test: it only delays Radiation I by
+    // No-effect threshold. 0.5 is a first value, still to tune: it only delays Radiation I by
     // 0.5 / (rate × gain_speed) seconds, it does not make a low rate safe. The proximity curve keeps 0.1 of the
     // strength at the edge (RadiationProximity floor): ~20 / strength seconds anywhere in a cloud, 1.3 s for strength 15.
-    // Tested in game on 29/12/2026: Radiation I starts at a dose of ~0.505 and stops below 0.5.
     // Its max (1) and the min of radiation_level_1..3 (1) keep it below Radiation II without any order check
     public final ConfigFloat radiationLevel0 = f(0.5F, 0F, 1F, "radiation_level_0", Comments.radiationLevel0);
     public final ConfigInt radiationLevel1 = i(10, 1, MAX_THRESHOLD, "radiation_level_1", Comments.radiationLevel1);

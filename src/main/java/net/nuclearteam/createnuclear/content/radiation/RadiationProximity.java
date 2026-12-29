@@ -1,8 +1,7 @@
 package net.nuclearteam.createnuclear.content.radiation;
 
 /**
- * Proximity curve shared by every spatial radiation source (gas today; irradiated entities and
- * explosion zones in task 2 / task 5): the share of a source's strength received at a given distance.
+ * Proximity curve shared by every spatial radiation source (gas, irradiated entities, explosion zones): the share of a source's strength received at a given distance.
  * <p>
  * Sigmoid over {@code x = distance / range} (0 at the source, 1 at the edge):
  * <pre>

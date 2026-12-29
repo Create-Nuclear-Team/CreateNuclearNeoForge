@@ -39,7 +39,7 @@ import java.util.Map;
  * ({@link GasOverlapMode}: max or sum).
  * <p>
  * This map is the source of truth: no gas block is placed in the world. The gas is invisible;
- * display is handled separately (task 6): particles ({@link GasParticles}) and fake blocks of the
+ * display is handled separately: particles ({@link GasParticles}) and fake blocks of the
  * visible mode ({@link GasFakeBlocks}).
  * <p>
  * It is a {@link SavedData}: Minecraft loads, saves and unloads it with the dimension

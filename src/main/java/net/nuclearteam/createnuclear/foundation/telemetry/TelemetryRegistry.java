@@ -46,7 +46,7 @@ public final class TelemetryRegistry {
      * Modules and sinks of addons are instantiated during Create Nuclear's construction, possibly
      * before the addon's own constructor: their no-arg constructor must stay trivial.
      *
-     * @param container Create Nuclear's mod container, used to register the telemetry configs (from step 5)
+     * @param container Create Nuclear's mod container, used to register the telemetry configs
      * @throws IllegalStateException if called twice
      */
     public static synchronized void bootstrap(ModContainer container) {

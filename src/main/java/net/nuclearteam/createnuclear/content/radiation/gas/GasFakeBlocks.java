@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Visible mode of the gas (task 6, step 4): <b>fake blocks</b> ({@link RadiationGasBlock}, display level 1..15) sent
+ * Visible mode of the gas: <b>fake blocks</b> ({@link RadiationGasBlock}, display level 1..15) sent
  * only to the players who ran {@code /cn radiation gas visible on}. The server world is never modified: the gas stays a
  * map in {@link RadiationGasManager}, and the other players see nothing (only the particles of {@link GasParticles}).
  * <p>

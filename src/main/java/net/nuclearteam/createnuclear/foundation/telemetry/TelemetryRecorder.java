@@ -10,7 +10,7 @@ import javax.annotation.Nullable;
 
 /**
  * Receiver of everything the {@link Telemetry} facade lets through. Implemented by the running
- * session (step 8) and installed with {@link Telemetry#install}.
+ * session ({@link TelemetrySession}) and installed with {@link Telemetry#install}.
  * <p>
  * Package-private: only the session may record. Implementations must be safe to call from the
  * server thread at any time while installed.

@@ -43,7 +43,7 @@ public class CNDamageTypeTagsProvider extends TagsProvider<DamageType> {
             .add(CNDamageTypes.FAN_RADIATION)
         ;
 
-        // Armor points do not protect (decided 29/12/2026): the suit acts through its resistance attribute instead.
+        // Armor points do not protect: the suit acts through its resistance attribute instead.
         // Not fan_radiation: that hit ignores the resistance, its armor is the suit's only protection there
         tag(DamageTypeTags.BYPASSES_ARMOR)
             .add(CNDamageTypes.RADIATION)

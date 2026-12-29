@@ -13,7 +13,7 @@ import net.nuclearteam.createnuclear.content.radiation.telemetry.RadiationTeleme
 import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
 
 /**
- * An irradiated entity as a radiation source (task 2, part 3).
+ * An irradiated entity as a radiation source.
  * <p>
  * Any entity with an accumulated dose emits, according to its Radiation level {@code n} (I = 1 ... IV = 4, from
  * {@link RadiationCapability#getAmplifier}): strength {@code entity_source_strength_per_level × n}, range
@@ -27,7 +27,7 @@ import net.nuclearteam.createnuclear.infrastructure.config.CNConfigs;
  * {@link RadiationCapability#applyEntityContagion}, which combines the carriers (max or sum, like the gas) and
  * applies the contagion cap.
  * <p>
- * Walls block it (task 4): the blocking values ({@link RadiationBlocking}) of the blocks crossed by the straight
+ * Walls block it: the blocking values ({@link RadiationBlocking}) of the blocks crossed by the straight
  * ray from the carrier to the target are subtracted from the strength, and the range shrinks in proportion
  * (same model as the gas, see {@link #rateAt(int, double, double)}).
  */
@@ -134,7 +134,7 @@ public final class EntityRadiationSource {
             double blocked = blockingBetween(world, from, target.getBoundingBox().getCenter(), strength);
             double rate = rateAt(level, distance, blocked);
             if (rate > 0) RadiationCapability.applyEntityContagion(target, rate, carrier, blocked);
-            // In range but nothing left after the walls (R' shorter than the distance): counted for task 4
+            // In range but nothing left after the walls (R' shorter than the distance): counted by the telemetry to see how often walls stop a ray
             else if (RadiationTelemetry.isRecording()) ContagionTelemetry.onEntityBlocked(blocked);
         }
     }

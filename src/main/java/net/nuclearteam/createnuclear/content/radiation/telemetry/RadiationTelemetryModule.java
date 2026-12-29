@@ -13,7 +13,7 @@ import java.util.function.IntSupplier;
 
 /**
  * Telemetry module {@value #ID}: radiation exposure of entities and radioactive gas sources, used to
- * balance the radiation effect (task 3 of TACHES_RADIATION_SOURCES.md).
+ * balance the radiation effect.
  * <p>
  * Events come from the radiation code itself (exposure and damage through {@link RadiationTelemetry}, contagion
  * through {@link ContagionTelemetry}, gas through {@link GasTelemetry}), plus deaths and entities leaving their level
