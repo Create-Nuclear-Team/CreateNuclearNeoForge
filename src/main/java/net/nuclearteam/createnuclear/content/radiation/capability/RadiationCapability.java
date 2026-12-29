@@ -572,9 +572,9 @@ public class RadiationCapability {
      * ({@link EntityRadiationSource#level}) and the debug commands ({@code /cn radiation gas profile}), so they
      * always agree.
      * <p>
-     * Levels: up to {@code radiation_level_0} included -> no effect (no-effect threshold, 0 by default: a dose of 0
-     * never gives an effect); above it -> {@code amplifier_level_0} (Radiation I); from {@code radiation_level_1} ->
-     * {@code amplifier_level_1} (II); from {@code radiation_level_2} -> III; from {@code radiation_level_3} -> IV.
+     * Levels: up to {@code radiation_level_0} included -> no effect (no-effect threshold, 0.5 by default; a dose of
+     * 0 never gives an effect, even with the threshold at 0); above it -> {@code amplifier_level_0} (Radiation I);
+     * from {@code radiation_level_1} -> {@code amplifier_level_1} (II); from {@code radiation_level_2} -> III; from {@code radiation_level_3} -> IV.
      *
      * @param dose accumulated dose
      * @return the amplifier to apply, or -1 if no effect should be applied

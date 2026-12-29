@@ -14,9 +14,12 @@ public class CRadiation extends ConfigBase {
     private static final int MAX_THRESHOLD = 1000;
 
     public final ConfigBool enabledItemRadiation = b(true, "enabled_item_radiation", Comments.enabled);
-    // No-effect threshold (decided 29/12/2026, value to find by tests). Its max (1) and the min of radiation_level_1..3
-    // (1) keep it below Radiation II without any order check
-    public final ConfigFloat radiationLevel0 = f(0F, 0F, 1F, "radiation_level_0", Comments.radiationLevel0);
+    // No-effect threshold (decided 29/12/2026). 0.5 is a first value to test: it only delays Radiation I by
+    // 0.5 / (rate × gain_speed) seconds, it does not make a low rate safe. The proximity curve keeps 0.1 of the
+    // strength at the edge (RadiationProximity floor): ~20 / strength seconds anywhere in a cloud, 1.3 s for strength 15.
+    // Tested in game on 29/12/2026: Radiation I starts at a dose of ~0.505 and stops below 0.5.
+    // Its max (1) and the min of radiation_level_1..3 (1) keep it below Radiation II without any order check
+    public final ConfigFloat radiationLevel0 = f(0.5F, 0F, 1F, "radiation_level_0", Comments.radiationLevel0);
     public final ConfigInt radiationLevel1 = i(10, 1, MAX_THRESHOLD, "radiation_level_1", Comments.radiationLevel1);
     public final ConfigInt radiationLevel2 = i(25, 1, MAX_THRESHOLD, "radiation_level_2", Comments.radiationLevel2);
     public final ConfigInt radiationLevel3 = i(50, 1, MAX_THRESHOLD, "radiation_level_3", Comments.radiationLevel3);
@@ -102,7 +105,7 @@ public class CRadiation extends ConfigBase {
         static String effectDosePerSecond = "A Radiation effect applied from outside (potion, yellowcake, /effect, other mods) "
                 + "is converted into a one-off dose: the threshold of its level (radiation_level_0 for Radiation I, then radiation_level_1..3) "
                 + "+ seconds × this value, before resistance. The effect gives its level; its duration adds a margin.\n"
-                + "Example with 0.1: Radiation potion I (45 s) => 4.5; potion II (20 s) => 12; yellowcake (Radiation III, 30 s) => 28.";
+                + "Example with 0.1: Radiation potion I (45 s) => 5; potion II (20 s) => 12; yellowcake (Radiation III, 30 s) => 28.";
         static String contagionCoefficient = "Contagion between entities is capped: an irradiated entity cannot raise a "
                 + "neighbour's dose above this coefficient × its own dose. Must stay below 1, so that a group of "
                 + "irradiated mobs cannot keep each other irradiated forever.";
