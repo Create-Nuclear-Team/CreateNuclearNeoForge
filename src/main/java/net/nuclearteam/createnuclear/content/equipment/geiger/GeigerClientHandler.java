@@ -34,11 +34,11 @@ import net.nuclearteam.createnuclear.infrastructure.config.CRadiation;
  */
 @EventBusSubscriber(modid = CreateNuclear.MOD_ID, value = Dist.CLIENT)
 public final class GeigerClientHandler {
-    /** Clicks per second at the start of the low, medium and high tiers, and at 100 %. */
-    private static final double RATE_LOW = 1.0;
-    private static final double RATE_MEDIUM = 4.0;
-    private static final double RATE_HIGH = 12.0;
-    private static final double RATE_MAX = 25.0;
+    /** Clicks per second at the start of the low, medium and high tiers, and at 100 %. Package-private for the unit tests. */
+    static final double RATE_LOW = 1.0;
+    static final double RATE_MEDIUM = 4.0;
+    static final double RATE_HIGH = 12.0;
+    static final double RATE_MAX = 25.0;
     /** Above this, extra clicks of the same tick merge into one louder click anyway. */
     private static final int MAX_CLICKS_PER_TICK = 3;
     /** Distance (in blocks) up to which the Geiger counter of another player can be heard. */
@@ -83,16 +83,30 @@ public final class GeigerClientHandler {
     }
 
     /**
-     * Reading -> click rate. Linear inside each tier, continuous from one tier to the next.
+     * Reading -> click rate, with the tier thresholds of the server config
+     * ({@code geiger_threshold_low/medium/high}). See {@link #clicksPerSecond(double, double, double, double)}.
      *
      * @param exposure reading, 0..100 %
      * @return clicks per second, 0 for silence
      */
     static double clicksPerSecond(double exposure, CRadiation config) {
-        double low = config.geigerThresholdLow.get();
-        double medium = config.geigerThresholdMedium.get();
-        double high = config.geigerThresholdHigh.get();
+        return clicksPerSecond(exposure, config.geigerThresholdLow.get(), config.geigerThresholdMedium.get(), config.geigerThresholdHigh.get());
+    }
 
+    /**
+     * Reading -> click rate. Linear inside each tier, continuous from one tier to the next.
+     * Kept apart from the config so that it can be unit tested ({@code GeigerClientHandlerTest}).
+     * <p>
+     * Thresholds in the wrong order are not rejected: the rate may then jump, but it stays in
+     * 0..{@link #RATE_MAX} and never goes down when the reading rises.
+     *
+     * @param exposure reading, 0..100 %
+     * @param low      start of the low tier: silence at or below it
+     * @param medium   start of the medium tier
+     * @param high     start of the high tier
+     * @return clicks per second, 0 for silence
+     */
+    static double clicksPerSecond(double exposure, double low, double medium, double high) {
         if (exposure <= 0 || exposure <= low) return 0;
         if (exposure < medium) return Mth.lerp(progress(exposure, low, medium), RATE_LOW, RATE_MEDIUM);
         if (exposure < high) return Mth.lerp(progress(exposure, medium, high), RATE_MEDIUM, RATE_HIGH);

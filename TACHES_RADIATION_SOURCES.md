@@ -15,11 +15,11 @@ Section 1.1 de la feuille de route. Branche : `wip`.
 |---|---|---|
 | 1. Dose selon la distance (gaz) | **Fait** | Courbe remplacée à la tâche 2 |
 | 2. Effet Irradié : accumulation et contagion | **Parties 1, 2 et 3 faites** : courbe sigmoïde, débits, dose accumulée, rémanence, paquets de dose, nouvelle résistance, entités sources avec plafond de contagion, mutants adaptés ; murs faits avec la tâche 4 | Tester l'équilibrage en jeu |
-| 3. Équilibrage | **Télémétrie étapes 1 à 5 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion, conséquences), 2 bugs corrigés | Étape 6 (notes de réglage), réglages et config |
-| 4. Blocage par les blocs | **Fait le 11-12/12/2026** : data map, gaz en Dijkstra, cache des nuages stables, murs des entités sources, télémétrie (cache, invalidations, `blocked`) | Tests faits. Questions à trancher (autres membres de l'équipe) : zones après explosion, valeur de base, valeurs de départ restantes, carte fusionnée |
-| 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Zones après explosion : première étape faite (débit selon la distance), reste l'évolution dans le temps, à trancher ; réacteur en fonctionnement reporté |
+| 3. Équilibrage | **Télémétrie étapes 1 à 5 faites et adaptées à la tâche 2** (dose accumulée, débits, plafond de contagion, conséquences), 2 bugs corrigés ; étape 6 (notes de réglage, 5 clés de config) faite le 29/12/2026 | Réglages (dont le seuil « sans effet », décidé le 29/12/2026) ; frames d'invulnérabilité et armure encore à préciser |
+| 4. Blocage par les blocs | **Fait le 11-12/12/2026** : data map, gaz en Dijkstra, cache des nuages stables, murs des entités sources, télémétrie (cache, invalidations, `blocked`) | Tests faits. Zones après explosion décidé le 29/12/2026 (N derniers blocs). Questions à trancher (autres membres de l'équipe) : valeur de base, valeurs de départ restantes, carte fusionnée |
+| 5. Émetteurs (registre, réacteur, zones d'explosion) | **Commencé le 18/12/2026** : registre `RadiationEmitters`, `RadiationSourceBlock` déclaré dedans, force lue par le gestionnaire à chaque mise à jour | Zones après explosion : première étape faite (débit selon la distance), reste l'évolution dans le temps (principe décidé le 29/12/2026 : la force baisse, le rayon reste fixe ; durée et valeur finale encore ouvertes), le blocage par les murs et l'explosion sur un sol déjà irradié (décidés le 29/12/2026) ; réacteur en fonctionnement reporté |
 | 6. Affichage et commandes | **Fait le 28/12/2026** (sauf le retrait des alias) : commandes rangées sous `/cn radiation ...` (anciens noms en alias), `/cn radiation info` complété (position, options d'affichage `irradiated` / `rate` / `source` / `effect` / `place` / `all`, débit total et tendance, porteur, origine du contact, effet appliqué et dégâts, détail des zones et du biome) ; mode invisible (particules regroupées par cubes, taille choisie en config client `gas_particle_group`, 8×8×8 par défaut, ~1,7 à 3,2 Ko/s par joueur proche) ; mode visible (`/cn radiation gas visible on\|off`, faux blocs, testé) ; nettoyage du gaz du prototype retiré ; tout testé | Retrait des alias plus tard |
-| 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches, lecture adaptée au débit (tâche 2), zones d'explosion lues, emplacement Curios (19/12/2026) | Revoir les seuils en jeu, recette |
+| 7. Geiger | **Fait** (PR #76) : clic Poisson côté client, paliers en config, entendu par les joueurs proches, lecture adaptée au débit (tâche 2), zones d'explosion lues, emplacement Curios (19/12/2026) | Revoir les seuils en jeu, recette, crépitement des entités irradiées (décidé le 29/12/2026) |
 | 8. API publique | Pas commencé | En dernier, une fois 2, 3 et 5 stables |
 
 Ordre retenu :
@@ -307,8 +307,8 @@ But : **collecter** les informations utiles à l'équilibrage avec la télémét
 
 #### Reste à faire
 
-- [ ] **Étape 6 – Notes de réglage** : ce qui reste en constante (`GasTuning`) et ce qui passe en config serveur. Journal de conception ci-dessous (28/12/2026). Les 5 nouvelles clés sont codées (28/12/2026) : elles apparaissent dans `createnuclear-server.toml`, et `contact_rate_campfire = 40` donne « Contact: campfire, rate 40.00 » dans `/cn radiation info` (solo). Ventilateur et fuite de tuyau considérés bons sans test (même code que le feu de camp). `explosion_zone_strength` testé le 28/12/2026 : avec 50, la nouvelle zone (4e de la dimension, rayon 91) affiche « strength 50.00 », débit 25,83 à 37,5 blocs. Un premier essai à 25 (valeur par défaut) ne prouvait rien. Les anciennes zones gardent 25 par construction (force sauvegardée avec chaque zone, une zone à 25 vue au premier essai), mais elles ne sont pas affichées à côté de la nouvelle dans ce test.
-- [ ] **Régler** à partir des mesures : courbe sigmoïde (taille de zone, raideur, centre, plancher), vitesse de gain, débits (items, biome, contacts), paquets de dose, rémanence et perte par tick, coefficient et rayon des entités sources, valeurs de blocage des blocs (et valeur de base), vitesse d'expansion du gaz, **seuil « sans effet »** (dose minimale avant Radiation I, voir le constat « Radiation I sur toute la portée » ; déplacé ici le 28/12/2026, c'est de l'équilibrage et non de l'optimisation).
+- [x] **Étape 6 – Notes de réglage** (terminée le 29/12/2026, avec la validation de P1, devenu V8) : ce qui reste en constante (`GasTuning`) et ce qui passe en config serveur. Journal de conception ci-dessous (28/12/2026). Les 5 nouvelles clés sont codées (28/12/2026) : elles apparaissent dans `createnuclear-server.toml`, et `contact_rate_campfire = 40` donne « Contact: campfire, rate 40.00 » dans `/cn radiation info` (solo). Ventilateur et fuite de tuyau considérés bons sans test (même code que le feu de camp). `explosion_zone_strength` testé le 28/12/2026 : avec 50, la nouvelle zone (4e de la dimension, rayon 91) affiche « strength 50.00 », débit 25,83 à 37,5 blocs. Un premier essai à 25 (valeur par défaut) ne prouvait rien. Les anciennes zones gardent 25 par construction (force sauvegardée avec chaque zone, une zone à 25 vue au premier essai), mais elles ne sont pas affichées à côté de la nouvelle dans ce test.
+- [ ] **Régler** à partir des mesures : courbe sigmoïde (taille de zone, raideur, centre, plancher), vitesse de gain, débits (items, biome, contacts), paquets de dose, rémanence et perte par tick, coefficient et rayon des entités sources, valeurs de blocage des blocs (et valeur de base), vitesse d'expansion du gaz, **seuil « sans effet »** (dose minimale avant Radiation I, voir le constat « Radiation I sur toute la portée » ; déplacé ici le 28/12/2026, c'est de l'équilibrage et non de l'optimisation ; décidé le 29/12/2026 : il en faut un, valeur à trouver par des tests).
 
 ##### Étape 6 – Journal de conception (28/12/2026)
 
@@ -323,10 +323,7 @@ Règle de tri : en **config serveur**, l'équilibrage qu'un admin peut vouloir c
 - V5. Pas d'exposition de ces constantes par l'API (tâche 8) ni par KubeJS : chaque valeur exposée deviendrait un engagement de l'API, plusieurs addons sur une valeur globale s'écraseraient, et un changement à chaud invaliderait tous les nuages en cache. Les besoins des addons passeront par les événements prévus (par exemple dégâts de radiation au montant modifiable).
 - V6. Le seuil « sans effet » est déplacé dans « Régler » (ci-dessus).
 - V7. Rien pour l'API dans cette étape : le code de l'étape 6 se limite aux 5 nouvelles clés.
-
-**Proposé**
-
-- P1. `explosion_zone_strength` ne s'applique qu'aux **nouvelles** explosions : une zone garde sa force dans la sauvegarde (`IrradiatedZone.strength`), et l'évolution dans le temps (tâche 5) partira de cette force. Autre option : lire la config en direct, qui changerait aussi les anciennes zones.
+- V8 (ancien P1, validé par l'équipe le 29/12/2026, « le plus simple ») : `explosion_zone_strength` ne s'applique qu'aux **nouvelles** explosions : une zone garde sa force dans la sauvegarde (`IrradiatedZone.strength`), et l'évolution dans le temps (tâche 5) partira de cette force. Option écartée : lire la config en direct, qui changerait aussi les anciennes zones.
 
 **Hypothèse**
 
@@ -346,13 +343,13 @@ Règle de tri : en **config serveur**, l'équilibrage qu'un admin peut vouloir c
     - stable (tout en cache, 10 552 cases) : **3,8 ms en p50**, soit ~0,2 ms de fusion par source ;
     - blocs modifiés dans les nuages : chaque bloc posé invalide les 18 nuages (jusqu'à 24 `invalidated_block` par source en 200 ticks), dimension à **101–106 ms en p95** et **64,6 ms en p50** sur une fenêtre de 200 ticks. **Nouveau pire cas** : au-delà de 50 ms, le serveur perd des ticks.
   - À faire : l'étalement sur plusieurs ticks ou le délai après un changement de bloc devient nécessaire dès qu'il y a beaucoup de sources proches. Pistes : étalement des sources sur plusieurs ticks, délai avant de relancer la recherche après un changement de bloc (le gaz réagirait un peu plus tard), mise à jour partielle du nuage.
-- [ ] **Radiation I sur toute la portée** : toute dose > 0 donne Radiation I (confirmé en jeu dès 0,05 de gaz). À revoir avec l'accumulation : les paliers s'appliquent à la dose accumulée, et le plancher de la courbe fixe la dose en bordure. Faut-il un seuil « sans effet » ?
+- [ ] **Radiation I sur toute la portée** : toute dose > 0 donne Radiation I (confirmé en jeu dès 0,05 de gaz). À revoir avec l'accumulation : les paliers s'appliquent à la dose accumulée, et le plancher de la courbe fixe la dose en bordure. Faut-il un seuil « sans effet » ? **Décidé le 29/12/2026 : oui**, une dose minimale avant Radiation I, réglable en config ; la valeur reste à trouver par des tests (voir « Régler »).
 - [ ] **Les frames d'invulnérabilité divisent les dégâts de radiation par deux** (test du 11/12/2026). Le coup tombe toutes les 5 ticks, mais un coup sur deux est refusé par `hurt` (3 426 sur 6 052 chez les mobs) : `2^niveau toutes les 5 ticks` donne en réalité `2^niveau toutes les 10 ticks`. À trancher : ajouter le type `radiation` au tag `BYPASSES_COOLDOWN` (les dégâts prévus s'appliquent, et ils doublent), ou garder ce comportement et réécrire la formule et les commentaires.
   - Cas vu au niveau 2 (session `2026-12-11_20-41-18`) : un coup plus fort pendant les frames n'est pas refusé, Minecraft n'applique que la **différence** avec le coup précédent (0,5 − 0,25 = 0,25, puis l'armure : 0,1912 PV perdus). La télémétrie le compte dans `damage_reduced` (0,3088) et non dans `damage_hits_ignored`. Disparaît si `BYPASSES_COOLDOWN` est ajouté.
 - [ ] **L'armure normale réduit les dégâts de radiation d'environ 79 %** (test du 11/12/2026 : un coup de 1 fait perdre 0,208 PV). Le type `radiation` n'est pas dans `BYPASSES_ARMOR`, donc l'armure, les enchantements et l'effet Résistance s'ajoutent à la résistance aux radiations (avec la combinaison à 0,75, son armure retire encore 23 % du reste). Une armure en diamant ou en netherite protège donc presque autant que la combinaison contre les dégâts, mais pas contre la montée de la dose. À trancher : ajouter `BYPASSES_ARMOR` (seule la combinaison protège), ou garder.
 - [ ] **Un villageois meurt en 190 ticks dès Radiation I, quel que soit le débit** (sessions `2026-12-11_23-33-29`, `2026-12-12_09-53-52` et `2026-12-12_09-56-01`). Avec un débit de 0,31 (derrière un mur) comme de 4,40 (sans mur), la première application suffit à passer au niveau 1 (`dose=0.0039`), puis les dégâts du niveau 1 (1 PV effectif toutes les 10 ticks, frames comprises) tuent les 20 PV du villageois en 190 ticks. Même si l'entité source s'éloigne (`reason=stopped` après 45 ticks), la rémanence garde le niveau 1 jusqu'à la mort. Le blocage réduit la dose mais pas l'issue. Lié aux constats « Radiation I sur toute la portée » et frames d'invulnérabilité, et aux chauves-souris (50 ticks pour 6 PV).
   - Revu par le gaz (session `2026-12-12_11-57-38`) : un villageois (œuf d'apparition) dans le gaz à un débit de 2,4 à 4,8 meurt aussi en **190 ticks** en Radiation I. Un second (`/summon`), à un débit de 30, passe en Radiation III et meurt en 81 ticks. Le joueur était en spectateur (`reason=immune`) : les dégâts venaient du gaz seul, comportement attendu.
-- [ ] Effet de jeu relevé, non corrigé : passer en spectateur puis revenir remet la dose d'un joueur à 0 (réservé aux admins).
+- [x] Effet de jeu relevé, non corrigé : passer en spectateur puis revenir remet la dose d'un joueur à 0 (réservé aux admins). **Décidé le 29/12/2026 : on laisse.** Un joueur qui peut passer en spectateur ne joue pas en survie, et être irradié en spectateur serait pénible.
 
 #### Tests à faire
 
@@ -442,11 +439,11 @@ Le coût du gaz reste un constat ouvert de la tâche 3 (pistes : étalement sur 
 
 Laissées à d'autres membres de l'équipe (12/12/2026). Les recommandations ci-dessous sont des propositions, pas des décisions.
 
-- [ ] **Zones après explosion** (code avec la tâche 5) : la zone a un rayon de `size × 30` blocs ; un raycast depuis le centre coûterait cher, et le relief bloquerait toute la zone derrière une colline alors que les retombées se déposent partout. Options :
+- [x] **Zones après explosion** (code avec la tâche 5) : la zone a un rayon de `size × 30` blocs ; un raycast depuis le centre coûterait cher, et le relief bloquerait toute la zone derrière une colline alors que les retombées se déposent partout. Options :
   - A. aucun blocage : simple, mais un bunker ne protège de rien ;
   - B. blocage limité aux **N derniers blocs** autour de la cible, sur la ligne vers le centre (N en constante, par exemple 8) : au plus N blocs lus par entité et par calcul, un abri protège, une colline lointaine non, même modèle soustractif ;
   - C. raycast complet depuis le centre : écarté (coût, relief).
-  - Recommandation : B.
+  - **Décidé le 29/12/2026 : B** (« sinon on s'embarque dans des trucs beaucoup trop compliqués »). Reste à fixer N (proposé : 8, en constante). À coder avec la tâche 5.
 - [ ] **Valeur de base : constante ou config serveur ?** Le document prévoyait « réglable en config serveur » ; elle est codée en constante (`RadiationBlocking.BASE` = 15). Recommandation : la garder en constante (règle : les réglages de développement vont dans une constante ; les admins règlent déjà n'importe quel bloc par la data map). À trancher avec l'étape 6 de la tâche 3.
 - [ ] **Valeurs de départ restantes** : blocs partiels de pierre (dalles, escaliers, murets) et tapis, qui bloquent aujourd'hui la valeur de base (15) comme un bloc plein. Attention : les tags `minecraft:slabs` / `stairs` recouvrent ceux du bois (la valeur directe ou le tag le plus précis doit l'emporter). À régler avec la tâche 3.
 - [ ] **Garder la carte fusionnée quand aucun nuage n'a changé** : piste d'optimisation. Mesuré avec 3 sources stables : ~1 ms par seconde, uniquement pour la fusion (voir « Coût » dans les tests validés). Elle supprimerait ce coût (3,8 ms avec 18 sources), mais pas les pics de croissance et de blocs modifiés, qui sont les vrais points lourds.
@@ -521,12 +518,13 @@ But : une radiation qui varie dans la zone, et une zone qui évolue avec le temp
 
 ##### Zones après explosion
 
-- [ ] **Évolution dans le temps**, calculée à partir de l'heure de jeu et de la date de l'explosion, donc juste même après un déchargement des chunks. Attend les questions ci-dessous.
+- [ ] **Évolution dans le temps**, calculée à partir de l'heure de jeu et de la date de l'explosion, donc juste même après un déchargement des chunks. Principe décidé le 29/12/2026 (choix A ci-dessous) : la force baisse, le rayon reste fixe. Attend encore la durée et la valeur finale.
 - [ ] **Nettoyage des zones restaurées** : une zone reste dans la sauvegarde même quand tous ses chunks sont restaurés. Si une autre explosion irradie à nouveau un de ces chunks, l'ancienne zone y redevient active (débit doublé en mode `sum`).
 - [ ] **Explosion sur un sol déjà irradié** : `BiomeIrradiationService.circularArea` s'arrête tout de suite si le biome au centre est déjà irradié, donc aucun chunk n'est ajouté. La zone est quand même créée, mais elle n'agit que sur les chunks déjà enregistrés :
   - une deuxième explosion ne change rien au-delà des chunks de la première (ni biome, ni débit) ;
   - dans un biome irradié sans chunk enregistré (`/fillbiome`, par exemple), la zone n'a aucun effet : le débit reste celui du biome (2,5).
   - Piste : retirer cet arrêt, pour que les chunks du rayon soient toujours convertis et enregistrés. À faire avec le nettoyage des zones restaurées.
+  - **Décidé le 29/12/2026** : une explosion dans une zone déjà irradiée **augmente le débit** dans la zone, et les **nouveaux chunks touchés deviennent irradiés**. Les chunks du rayon sont donc toujours convertis et enregistrés (première partie de la piste).
 - [ ] **Débit de zone sur un sol qui n'a pas l'air irradié** (vu le 27/12/2026 avec `/cn radiation info @s place`) : joueur en Plains (valeur 0), chunk marqué irradié, la zone 1 donne 2,73 (distance 85,6 pour un rayon de 112). Deux causes possibles, d'après `BiomeIrradiationService.circularArea` :
   - **chunk restauré puis réinscrit** : `circularArea` enregistre tous les chunks du carré qui entoure le cercle ; une deuxième explosion a pu réinscrire ce chunk sans reconvertir son biome à cet endroit, et l'ancienne zone y redevient active (lien avec le nettoyage des zones restaurées) ;
   - **coins du carré** : un chunk en bordure est enregistré alors qu'une partie de son biome est hors du cercle.
@@ -536,12 +534,13 @@ But : une radiation qui varie dans la zone, et une zone qui évolue avec le temp
 
 Les recommandations sont des propositions, pas des décisions.
 
-- [ ] **Comment la zone évolue-t-elle avec le temps ?**
+- [x] **Comment la zone évolue-t-elle avec le temps ?**
   - A. la force baisse, le rayon reste fixe : simple, et le biome affiché correspond toujours à la zone ;
   - B. le rayon rétrécit aussi : plus visible, mais il faut restaurer le biome petit à petit, y compris dans les chunks déchargés ;
-  - Recommandation : A.
+  - **Décidé le 29/12/2026 : A**. Avec B, le biome ne serait plus en phase avec l'endroit où l'on reçoit vraiment la radiation. La puissance baisse juste au fur et à mesure du temps.
 - [ ] **En combien de temps, et jusqu'où ?** Durée de la baisse, et valeur finale : 0, ou un minimum qui oblige à restaurer le biome. Attention : `BiomeRadiation` reprend la valeur du biome (2,5) quand la zone donne 0. À mettre dans la config serveur.
-- [ ] **Blocage par les murs** : voir « Zones après explosion » dans les questions de la tâche 4.
+- [x] **Blocage par les murs** : décidé le 29/12/2026, choix B (les N derniers blocs autour de l'entité), voir « Zones après explosion » dans les questions de la tâche 4.
+- [x] **Force des zones et config** : décidé le 29/12/2026, choix A. `explosion_zone_strength` est enregistrée dans chaque zone à sa création et ne touche que les nouvelles explosions (P1 de l'étape 6 de la tâche 3, validé).
 
 #### Tests à faire
 
@@ -690,7 +689,7 @@ Fait sur la branche `wipcompteurgeiger` (PR #76), fusionnée dans `wip`, puis em
   - `CuriosCompat.isEquipped` cherche un item du tag dans les curios portés ; `GeigerExposure.holdsDetector` ne l'appelle que si Curios est chargé, pour la lecture côté serveur comme pour les clics côté client.
   - `CNCuriosProvider` (datagen) : emplacement `geiger_counter` pour les joueurs (taille 1, juste après la ceinture), limité aux items tagués, avec son icône d'emplacement vide.
   - Le tag `geiger_detectors` est ajouté aux tags Curios `belt` et `geiger_counter` : le compteur rentre aussi dans un emplacement ceinture ajouté par un autre mod.
-  - Build : Curios API 9.5.1 à la compilation, mod complet au lancement quand `enable_curios=true` (par défaut). La datagen a besoin de `enable_curios=true`. Dépendance optionnelle `curios [9,)` dans `neoforge.mods.toml`.
+  - Build : Curios API 9.5.1 à la compilation, mod complet au lancement quand `enable_curios=true` (par défaut). La datagen marche avec ou sans Curios depuis le 29/12/2026 (voir « Reste à faire »). Dépendance optionnelle `curios [9,)` dans `neoforge.mods.toml`.
 - [x] Testé : zones après explosion lues par le compteur (voir les tests de la tâche 5).
 - [x] Testé à l'ajout de Curios (19/12/2026) :
   - **Curios installé** : le compteur porté dans l'emplacement `geiger_counter` fait crépiter, sans rien en main ; il rentre aussi dans un emplacement ceinture quand un autre mod en ajoute un ; en multijoueur, les joueurs proches (moins de 16 blocs) entendent le compteur porté en Curios, même sans détecteur eux-mêmes ;
@@ -699,13 +698,17 @@ Fait sur la branche `wipcompteurgeiger` (PR #76), fusionnée dans `wip`, puis em
 #### Reste à faire
 
 - [ ] Recette du Compteur Geiger.
-- [ ] À trancher : les entités irradiées (sources depuis la tâche 2) font-elles crépiter le Geiger ?
-- [ ] Facultatif : n'enregistrer `CNCuriosProvider` dans la datagen que si Curios est chargé, pour qu'elle ne plante pas avec `enable_curios=false`.
+- [ ] Les entités irradiées (sources depuis la tâche 2) font crépiter le Geiger : **décidé le 29/12/2026**, à coder (leur débit à ajouter à la lecture de `GeigerExposure`).
+- [x] Facultatif : datagen qui ne plante plus avec `enable_curios=false` (29/12/2026). Fait autrement que prévu : plutôt que de n'enregistrer `CNCuriosProvider` que si Curios est chargé (une datagen lancée sans Curios aurait supprimé les fichiers déjà générés, et le jar serait parti sans l'emplacement), la datagen n'utilise plus aucune classe de Curios.
+  - `CNCuriosProvider` est un `DataProvider` simple qui écrit le JSON lui-même (`curios/slots/geiger_counter.json`, `curios/entities/player.json`), au lieu d'hériter de `CuriosDataProvider`.
+  - `CreateNuclearRegistrateTags` construit les tags `curios:belt` et `curios:geiger_counter` avec `TagKey.create`, au lieu de `CuriosTags`.
+  - Testé : `runData` avec `enable_curios=true` puis `false`, fichiers identiques (mêmes hash dans `.cache`, « written: 0, removed stale: 0 » sans Curios, aucune erreur).
 
 #### Tests à faire
 
 - [ ] Revoir les seuils par défaut des paliers (0, 15, 40 %) en jeu avec la nouvelle courbe (force 15 : 99 % à 1 bloc, 73 % à 5 blocs, 24 % à 8 blocs, 10 % en bordure).
-- [ ] Test unitaire de `GeigerClientHandler.clicksPerSecond` : bornes des paliers, continuité d'un palier à l'autre, seuils mal ordonnés (`medium < low`).
+- [x] Test unitaire de `GeigerClientHandler.clicksPerSecond` : bornes des paliers, continuité d'un palier à l'autre, seuils mal ordonnés (`medium < low`). Fait le 29/12/2026 : `GeigerClientHandlerTest` (JUnit 5, `./gradlew test`), 6 tests qui passent. Le calcul est séparé dans une surcharge `clicksPerSecond(exposure, low, medium, high)`, sans config. Seuils mal ordonnés (6 cas) : le débit peut sauter, mais il reste dans 0..25 et ne baisse jamais quand la lecture monte.
+  - Build : JUnit ajouté dans `build.gradle` (dépôt Maven Central limité à JUnit, `addModdingDependenciesTo(sourceSets.test)` pour les classes de Minecraft, sans lancer le jeu). Premier test unitaire du projet.
 
 ### 8. API publique pour les autres mods et addons — en dernier
 

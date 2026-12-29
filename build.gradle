@@ -106,6 +106,7 @@ neoForge {
             systemProperty 'forge.logging.console.level', 'debug'
         }
     }
+    addModdingDependenciesTo(sourceSets.test)
 }
 
 repositories {
@@ -130,6 +131,16 @@ repositories {
             }
         }
         filter { includeGroup "curse.maven" }
+    }
+
+    maven {
+        name = "Maven Central"
+        url = "https://repo.maven.apache.org/maven2/" // JUnit
+        content {
+            includeGroupAndSubgroups "org.junit"
+            includeGroup "org.opentest4j"
+            includeGroup "org.apiguardian"
+        }
     }
 
     maven {
@@ -210,6 +221,7 @@ repositories {
         name = "Illusive Soulworks maven"
         url = "https://maven.theillusivec4.top/"
     }
+
 }
 
 dependencies {
@@ -277,6 +289,9 @@ dependencies {
         runtimeOnly("dev.latvian.mods:rhino:${rhino_version}")
     }
 
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     //annotationProcessor "org.spongepowered:mixin:${mixin_version}:processor"
 }
@@ -318,6 +333,10 @@ tasks.named('jar', Jar).configure {
 
     // This is the preferred method to reobfuscate your jar file
     //finalizedBy 'reobfJar'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
 }
 
 // However if you are in a multi-project build, dev time needs unobfed jar files, so you can delay the obfuscation until publishing by doing:

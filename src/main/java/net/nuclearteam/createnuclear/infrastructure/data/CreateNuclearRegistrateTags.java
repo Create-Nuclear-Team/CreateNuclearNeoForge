@@ -3,9 +3,12 @@ package net.nuclearteam.createnuclear.infrastructure.data;
 import com.simibubi.create.foundation.data.TagGen.CreateTagsProvider;
 import com.tterrag.registrate.providers.ProviderType;
 import com.tterrag.registrate.providers.RegistrateTagsProvider;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -18,7 +21,6 @@ import net.nuclearteam.createnuclear.CNTags.CNItemTags;
 import net.nuclearteam.createnuclear.CNTags.CNBlockTags;
 import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
 import net.nuclearteam.createnuclear.CreateNuclear;
-import top.theillusivec4.curios.api.CuriosTags;
 
 public class CreateNuclearRegistrateTags {
     public static void addGenerators() {
@@ -58,12 +60,12 @@ public class CreateNuclearRegistrateTags {
         CreateTagsProvider<Item> prov = new CreateTagsProvider<>(provIn, Item::builtInRegistryHolder);
 
         // On purpose: detectors also fit in the Curios belt slot, when another mod adds one
-        prov.tag(CuriosTags.BELT)
+        prov.tag(curiosItemTag("belt"))
                 .addTag(CNItemTags.GEIGER_DETECTORS.tag)
         ;
 
         // Dedicated slot, declared in CNCuriosProvider
-        prov.tag(CuriosTags.createItemTag(CNCuriosProvider.GEIGER_SLOT))
+        prov.tag(curiosItemTag(CNCuriosProvider.GEIGER_SLOT))
                 .addTag(CNItemTags.GEIGER_DETECTORS.tag)
         ;
 
@@ -105,5 +107,10 @@ public class CreateNuclearRegistrateTags {
                 prov.getOrCreateRawBuilder(tag.tag);
             }
         }
+    }
+
+    /** Item tag of the {@code curios} namespace, built by hand so that the datagen does not need Curios. */
+    private static TagKey<Item> curiosItemTag(String path) {
+        return TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("curios", path));
     }
 }
