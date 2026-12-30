@@ -361,3 +361,24 @@ publishing {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
 }
+
+// Markdown report of the telemetry sessions, built outside the game:
+//   ./gradlew telemetryReport
+//   ./gradlew telemetryReport -PtelemetrySince=2026-12-29
+//   ./gradlew telemetryReport -PtelemetrySessions=2026-12-29_20-03-32,2026-12-30_10-00-00
+//   -PtelemetryDir=<folder of the sessions> (default run/debug/createnuclear/telemetry)
+//   -PtelemetryOut=<file written> (default build/reports/telemetry/report.md)
+// The report only uses plain Java: the classes of the mod are enough, Minecraft is not on the classpath.
+tasks.register('telemetryReport', JavaExec) {
+    group = 'createnuclear'
+    description = 'Builds a Markdown report from the telemetry sessions recorded by the dev runs.'
+    classpath = sourceSets.main.output
+    mainClass = 'net.nuclearteam.createnuclear.foundation.telemetry.report.TelemetryReport'
+    // Relative paths (defaults and -P values) are read from the project folder
+    workingDir = projectDir
+    // An option left empty is ignored by the report, so every option is always passed
+    args '--dir', providers.gradleProperty('telemetryDir').getOrElse(''),
+            '--out', providers.gradleProperty('telemetryOut').getOrElse(''),
+            '--since', providers.gradleProperty('telemetrySince').getOrElse(''),
+            '--session', providers.gradleProperty('telemetrySessions').getOrElse('')
+}

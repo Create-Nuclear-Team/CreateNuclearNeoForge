@@ -35,8 +35,8 @@ import java.util.*;
  *       (blocking crossed by the ray);</li>
  *   <li>rays stopped by walls: {@code entity_blocked_out} (target in range but no rate left) and
  *       {@code entity_blocked_out_value} (blocking crossed);</li>
- *   <li>cap: {@code ticks_entity_gaining} (the entity contagion adds dose), {@code ticks_entity_capped} (the cap cut
- *       it, fully or partly);</li>
+ *   <li>cap: {@code ticks_entity_rate} (the entity receives an entity contagion rate), {@code ticks_entity_gaining}
+ *       (that contagion adds dose), {@code ticks_entity_capped} (the cap cut it, fully or partly);</li>
  *   <li>chains: {@code generation} of each entity contagion, {@code chained} and {@code max_generation};</li>
  *   <li>episodes: {@code episode_ticks}, {@code episode_dose} (dose gained from entities during the episode).</li>
  * </ul>
@@ -220,6 +220,8 @@ public final class ContagionTelemetry {
 
         MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION);
         if (e.entity() > 0) {
+            // Every tick with an entity rate, so the share of capped ticks can be computed
+            m.inc("ticks_entity_rate");
             if (e.entityGain() > EPSILON) m.inc("ticks_entity_gaining");
             if (e.entityCapped()) m.inc("ticks_entity_capped");
         }
