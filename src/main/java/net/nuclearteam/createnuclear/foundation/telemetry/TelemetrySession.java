@@ -38,9 +38,9 @@ import java.util.function.Consumer;
  * Lifecycle:
  * <ol>
  *   <li>{@link #start}: checks the duration and modules, creates the session directory, opens the
- *       enabled sinks, installs itself in the {@link Telemetry} facade, emits {@code session started},
- *       then {@code config} (the settings that differ from their default), and calls
- *       {@link ITelemetryModule#onSessionStart};</li>
+ *       enabled sinks, installs itself in the {@link Telemetry} facade, emits {@code session started}
+ *       (with the scenario name, if one was given), then {@code config} (the settings that differ from
+ *       their default), and calls {@link ITelemetryModule#onSessionStart};</li>
  *   <li>every server tick: calls {@link ITelemetryModule#onServerTick}, writes the metrics on
  *       metrics ticks; every {@value #SINK_FLUSH_INTERVAL_TICKS} ticks, writes a
  *       {@code config changed} event per changed setting ({@link #checkConfig}) and flushes the
@@ -121,6 +121,27 @@ public final class TelemetrySession implements TelemetryRecorder {
     public static synchronized StartResult start(MinecraftServer server, @Nullable Integer seconds,
                                                  @Nullable String moduleSpec, boolean launchedByPlayer,
                                                  @Nullable Consumer<Component> notifier) {
+        return start(server, seconds, moduleSpec, launchedByPlayer, notifier, null);
+    }
+
+    /**
+     * Starts a session with a scenario name, written in {@code session started} so that the report can tell
+     * the sessions of an automated test batch apart. Never throws: every problem is reported in the result.
+     *
+     * @param server           the running server
+     * @param seconds          requested duration, or {@code null} for {@code default_session_seconds};
+     *                         longer than {@code max_session_seconds} is shortened, with a warning
+     * @param moduleSpec       {@code "all"}, {@code null}, or module ids joined by {@code +}
+     * @param launchedByPlayer {@code true} if a player started it; only "player" or "console" is recorded
+     * @param notifier         receives messages for the launcher (e.g. automatic stop), or {@code null}.
+     *                         Kept in memory only
+     * @param scenario         name of the scenario recorded (e.g. {@code deaths_level_3}), or {@code null} for a
+     *                         session started by hand; a blank name counts as {@code null}
+     * @return the started session and warnings, or an error
+     */
+    public static synchronized StartResult start(MinecraftServer server, @Nullable Integer seconds,
+                                                 @Nullable String moduleSpec, boolean launchedByPlayer,
+                                                 @Nullable Consumer<Component> notifier, @Nullable String scenario) {
         if (current != null) return StartResult.failure("A telemetry session is already running.");
         TelemetryCoreConfig core = TelemetryConfigs.core();
         if (core == null || !TelemetryRegistry.isBootstrapped())
@@ -166,12 +187,15 @@ public final class TelemetrySession implements TelemetryRecorder {
             Telemetry.install(session);
             current = session;
 
-            session.emitLifecycle(TelemetryLevel.INFO, "session started", attributes(
+            Map<String, Object> started = attributes(
                     "session", id,
                     "duration_s", duration,
                     "modules", String.join("+", info.modules()),
                     "sinks", String.join("+", session.sinkIds()),
-                    "launcher", info.launcher()));
+                    "launcher", info.launcher());
+            // Only in the event, not in SessionInfo: nothing else needs it
+            if (scenario != null && !scenario.isBlank()) started.put("scenario", scenario.strip());
+            session.emitLifecycle(TelemetryLevel.INFO, "session started", started);
             session.emitConfig();
             for (ModuleRun run : session.modules.values())
                 run.call("onSessionStart", m -> m.onSessionStart(run));

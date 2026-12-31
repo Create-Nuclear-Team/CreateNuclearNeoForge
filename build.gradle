@@ -94,6 +94,15 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
+        // Telemetry test batch: only the gametests of the namespace createnuclear_telemetry, one telemetry
+        // session per scenario, written to run/debug/createnuclear/telemetry.
+        // Launched by hand (./gradlew runGameTestTelemetry), then ./gradlew telemetryReport.
+        // runGameTestServer never runs them: its namespace is createnuclear.
+        gameTestTelemetry {
+            type = "gameTestServer"
+            systemProperty 'neoforge.enabledGameTestNamespaces', "${project.mod_id}_telemetry"
+        }
+
         data {
             data()
             programArguments.addAll(

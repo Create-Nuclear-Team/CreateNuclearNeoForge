@@ -356,7 +356,7 @@ Le rapport sert à la liste « Régler » : chaque réglage doit avoir au moins 
 
 **Validé**
 
-- V9 (29/12/2026). Les gametests qui ont besoin d'un joueur créent leur propre `ServerPlayer` à la main (en survie, `doTick()` appelé à chaque tick par le test, joueur retiré à la fin), pas `makeMockServerPlayerInLevel()` (voir H2).
+- V9 (29/12/2026). Les gametests qui ont besoin d'un joueur créent leur propre `ServerPlayer` à la main (en survie, `doTick()` appelé à chaque tick par le test, joueur retiré à la fin), pas `makeMockServerPlayerInLevel()` (voir V17).
 - V10 (29/12/2026, tranche O3). Le rapport est produit par un outil : un seul code de calcul en Java simple (aucune classe Minecraft), qui lit les `telemetry.log`, lancé par une **tâche Gradle** et testé par **JUnit** sur de petits faux logs. Il lit n'importe quel dossier de sessions (gametests ou manuelles). Pas de commande Minecraft pour l'instant ; elle pourra se brancher plus tard sur le même code. Écartés : JUnit comme générateur (un test réussit ou échoue, il ne sort pas de rapport) et un sink de télémétrie (une seule session à la fois, alors que le rapport en compare plusieurs).
   - **Fait le 30/12/2026** : package `foundation/telemetry/report` (`TelemetryReport` et une classe par section), lancé par `./gradlew telemetryReport` (options `-PtelemetryDir`, `-PtelemetryOut`, `-PtelemetrySince`, `-PtelemetrySessions`), rapport écrit dans `build/reports/telemetry/report.md`. Les métriques inconnues (nouvelle mesure, nouveau module) s'affichent sans changer le code. Test JUnit `TelemetryReportTest` (10 tests, faux logs) ; lancé sur les 36 sessions, toutes les sections écrites.
 - V11 (29/12/2026). Le code reste dans `src/main` pour l'instant : quelques Ko de plus dans un jar de 8,15 Mo, d'autres réductions de taille passent avant, et il sera facile à déplacer dans un source set à part.
@@ -367,10 +367,7 @@ Le rapport sert à la liste « Régler » : chaque réglage doit avoir au moins 
   - **Remontées après une baisse** (« Rises after a fall ») : le niveau redescend puis remonte dans le même épisode, ou la dose reste sous le seuil sans effet puis remonte à I. La dose repart de juste sous le seuil, donc ce temps ne dit rien de la formule. Il mesure en revanche l'**oscillation autour d'un seuil** (effet, icône, particules qui apparaissent et disparaissent), utile pour la question de la bordure du nuage (O4). Par type d'entité et par changement : nombre de remontées, médiane et max du temps passé sous le seuil avant de remonter.
   - Seules les entités suivies sont comptées : les événements des autres sont en DEBUG.
   - **Fait le 30/12/2026** : `LevelTimesSection`, tableaux « Rises » et « Rises after a fall », puis le détail par épisode. Les changements de niveau des sessions d'avant le modèle d'accumulation (sans dose) sont écartés et comptés.
-
-**Proposé** (rien de décidé)
-
-- P1. Scénarios :
+- V14 (30/12/2026, ex-P1). Scénarios :
 
   | # | Scénario | Mesure | Réglages concernés |
   |---|---|---|---|
@@ -384,20 +381,56 @@ Le rapport sert à la liste « Régler » : chaque réglage doit avoir au moins 
   | 8 | Fins d'épisode `discarded` et `unloaded_to_chunk` | épisode bien fermé | fiabilité des données |
   | 9 | Paquets de dose (potion, yellowcake) | dose ajoutée | `effect_dose_per_second` |
 
-- P2. Trois niveaux :
+- V15 (30/12/2026, ex-P2). Trois niveaux :
   - **Tableau calculé**, automatique, sans monde (JUnit dans `src/test` ou gametest de calcul pur) : temps jusqu'à chaque palier et temps de récupération, par débit et par résistance (scénarios 1, 2, 3, 9). La télémétrie sert ensuite à vérifier que le jeu suit le calcul.
   - **Lot de gametests avec télémétrie** (scénarios 4, 5, 6, `discarded`) : `TelemetrySession.start(server, …)` est public, un gametest peut ouvrir une session, poser les sources, attendre N ticks et fermer. Lot dédié lancé seul, une session par scénario, structures espacées : un nuage de force 15 dépasse une structure de test, et une session enregistre tout le serveur. À relancer après chaque réglage (remplace « rejouer des sessions » des tests à faire).
   - **Sessions manuelles** : vrai joueur, `unloaded_to_chunk` (la zone de gametest reste chargée), réseau, particules, Geiger, ressenti.
-- P3. Coût du gaz (scénario 7) gardé en manuel tant que l'étalement n'est pas codé : les ms dépendent de la machine et ne se comparent qu'avant / après sur la même machine.
-- P4. Ne prendre que les sessions faites avec le modèle actuel (après le 29/12/2026 pour les dégâts, l'armure et le seuil). 36 sessions (2,5 Mo) existent, la plupart avec d'anciennes valeurs.
+- V16 (30/12/2026). Lot de gametests avec télémétrie :
+  - **Lancé à part** : une run Gradle `gameTestTelemetry` passe une propriété système ; sans elle, ces tests ne sont pas enregistrés (`runGameTestServer` reste rapide et ne remplit pas `run/debug`).
+    - **Précisé le 30/12/2026 : par un namespace à part**, `createnuclear_telemetry`. `neoforge.enabledGameTestNamespaces` filtre les tests par namespace de leur structure : `runGameTestServer` (`createnuclear`) ne lance jamais ces tests, `runGameTestTelemetry` (`createnuclear_telemetry`) ne lance qu'eux. Aucune propriété maison. Demande une copie de `empty_platform.nbt` dans `data/createnuclear_telemetry/structure/`. La structure fait 5 × 3 × 5 : la ligne de cochons du scénario 5 (15 blocs) est posée sans IA ni gravité, et le test retire lui-même ses entités après la fermeture de la session. Un lot par scénario : les lots s'enchaînent, donc une session par scénario, sans mélange avec les autres tests. La session est fermée avant `succeed()` (le framework fait `discard()` des entités restantes en fin de test).
+  - **Nom du scénario dans le log** : attribut `scenario=` sur `session started` (nouvelle surcharge de `TelemetrySession.start`), affiché par `SessionsSection` du rapport.
+  - **Test H2 avec les gametests normaux** (sans session) : c'est un test du mécanisme, il peut échouer. Les tests du lot de télémétrie ne vérifient pas le gameplay, seulement que la session a démarré et que le montage est en place.
+  - **Gaz derrière les murs écarté pour l'instant** : le scénario 6 ne teste que l'entité-source (force 8 au niveau IV : la pierre, la terre et le sable la bloquent entièrement). Le nuage de force 15 dépasse la structure et pousse pendant plusieurs centaines de ticks.
+  - **Les tests** :
 
-**Hypothèse** (vérifiée dans le code de Minecraft / NeoForge 21.1.247, pas encore en jeu)
+    | Lot | Contenu | Durée |
+    |---|---|---|
+    | H2 (gametest normal, sans session) | Joueur en survie dans le gaz, 100 ticks d'attente, puis dose > 0, effet présent, PV en baisse | ~200 ticks |
+    | Scénario 4, un lot par niveau (I à IV) | Chauve-souris, villageois, zombie (casque contre le soleil, l'armure est ignorée par la radiation), joueur ; même niveau pour tous, par un paquet de dose après les 100 ticks | 600 ticks |
+    | Scénario 5 | Ligne de 8 cochons espacés de 2 blocs, le premier au niveau IV, aucune source | 1 200 ticks |
+    | Scénario 6, un lot par matériau | Porteur au niveau IV, 1 bloc de matériau, cible à 3 blocs : rien, verre, eau, planches, bûches, pierre | 400 ticks |
+    | Scénario 8 | Porteur et cible, `discard()` de la cible au milieu de la session | 100 ticks |
 
-- H2. Faux joueur de gametest :
+    Un seul niveau par test : un porteur au niveau IV monterait ses voisins jusqu'à la moitié de sa dose (12 blocs de portée). Le joueur garde sa faim pleine, donc sa régénération : au niveau I il peut ne jamais mourir, c'est une donnée de jeu, pas un défaut du test.
+
+- V17 (30/12/2026, ex-H2, vérifié dans le code de Minecraft / NeoForge 21.1.247 puis confirmé en jeu). Faux joueur de gametest :
   - `helper.makeMockServerPlayerInLevel()` (marqué à supprimer) crée un `ServerPlayer` **toujours en créatif** (`isCreative()` forcé à `true`) : la dose monte, mais `hurt` refuse les dégâts.
   - `EntityTickEvent.Pre` est envoyé par `ServerLevel.tickNonPassenger` pour toutes les entités, joueurs compris : `tickRadiation` tourne pour le faux joueur.
   - `ServerPlayer.tick()` n'appelle pas `LivingEntity.tick()` : c'est `doTick()`, appelé par la connexion (`ServerGamePacketListenerImpl.tick`), qui le fait. La connexion du faux joueur n'est pas mise à jour par le serveur, donc les effets ne tournent pas : pas de coup de radiation, durée de l'effet figée.
-  - Contournement possible : un `ServerPlayer` créé par le test (même code que le helper, `isCreative()` à `false`), et `player.doTick()` appelé à chaque tick par le test, puis le joueur retiré à la fin. À confirmer par un gametest de 20 ticks dans le gaz (dose, effet, dégâts).
+  - Contournement possible : un `ServerPlayer` créé par le test (même code que le helper, `isCreative()` à `false`), et `player.doTick()` appelé à chaque tick par le test, puis le joueur retiré à la fin. À confirmer par un gametest dans le gaz (dose, effet, dégâts).
+  - Revérifié dans le code le 30/12/2026. Un `ServerPlayer` neuf est **invulnérable pendant 60 ticks** : `spawnInvulnerableTime` part de 60 et baisse de 1 par tick dans `ServerPlayer.tick()`. Tant qu'il est au-dessus de 0, `hurt` refuse les dégâts qui ne sont pas dans `BYPASSES_INVULNERABILITY`, et `radiation` n'y est pas. **Décidé le 30/12/2026** : les gametests avec un joueur attendent **100 ticks** avant de mesurer les dégâts, pour garder de la marge. Le gametest de confirmation dure donc 100 ticks, plus le temps de mesure. Dans le scénario 4 (morts), le temps jusqu'à la mort est compté à partir de la fin de cette attente.
+  - **Confirmé en jeu le 30/12/2026** par `RadiationSurvivalPlayerGameTest` (gametests normaux) : joueur à 1 bloc d'une source de gaz de force 3, faim à 10 et saturation à 0 ; après les 100 ticks, dose, effet et PV en baisse. Deux pièges trouvés en le lançant :
+    - **le monde de test est en créatif** : `placeNewPlayer` donne ce mode au joueur, et en créatif `abilities.invulnerable` fait refuser tous les dégâts par `hurt`, même avec `isCreative()` à `false`. Le test met le joueur en survie ;
+    - **la connexion doit jeter les paquets** : NeoForge refuse d'envoyer un paquet de mod à une connexion qui n'a pas négocié les canaux, et lève une exception. Avec une `EmbeddedChannel` (le code du helper), Jade échoue à la connexion, puis la synchronisation de la pièce jointe `RADIATION` **fait planter tout le serveur de test**. Le test utilise une connexion dont `send` ne fait rien (comme le `FakePlayer` de NeoForge, inutilisable lui-même : invulnérable, `tick()` vide) et ajoute le joueur au niveau par `addNewPlayer`, sans `placeNewPlayer`. Les méthodes `spawnSurvivalPlayer` et `remove` servent aux autres gametests avec un joueur.
+- V18 (31/12/2026). Lot de gametests avec télémétrie, précisions après le premier lancement (`RadiationTelemetryGameTest`, 12 tests, tous passés, une session par scénario avec `scenario=`) :
+  - **Porteurs mutants** (`IrradiatedCow`) : au premier lancement, le cochon porteur au niveau IV (10 PV, coups de 8) mourait en 10 ticks, après une ou deux émissions ; les scénarios 5 et 6 ne mesuraient presque rien. Un mutant accumule la dose et émet sans jamais avoir l'effet, donc il ne meurt pas. Scénario 5 : les 8 bêtes sont des mutants (la chaîne n'est plus coupée par les morts). Scénario 6 : porteur et cible mutants (400 ticks de débit derrière le mur). Scénario 8 : porteur mutant, la cible reste un cochon. Écarté : `setInvulnerable(true)`, compté à part par la télémétrie (`protected entity irradiated`).
+  - **Dose de chaque niveau** : juste sous le seuil suivant (`max_dose` pour IV), un seul paquet. Avec les réglages par défaut, la baisse après `decay_delay` ne fait pas descendre d'un niveau en 600 ticks (niveau I : de 9 à ~1,5). Le test vérifie au départ que la dose donne le niveau voulu.
+  - **Eau immobile** (scénario 6) : le premier tick d'écoulement est annulé (`getFluidTicks().clearArea`), et le bloc est retiré après l'arrêt de la session, pour qu'il ne coule pas plus tard sur un autre test.
+  - **Noms des scénarios** : `deaths_level_1` à `deaths_level_4`, `contagion_chain`, `blocking_none`, `blocking_glass`, `blocking_water`, `blocking_planks`, `blocking_logs`, `blocking_stone`, `episode_discarded` ; lot `telemetry_<scénario>`. Planches et bûches en chêne.
+  - **Constat du premier lancement** : au niveau I, les 4 cibles du scénario 4 meurent, joueur compris malgré sa faim pleine. Donnée d'équilibrage, pas un défaut du test.
+  - **Constats du deuxième lancement** (porteurs mutants) : plus aucune mort dans les scénarios 5, 6 et 8 ; `blocked` vaut exactement la data map (verre 2, eau 4, planches 5, bûches 6 ; la pierre arrête toute contagion) ; l'eau n'a pas coulé ; `episode_discarded` a bien une fin `reason=discarded`.
+    - **La contagion revient vers le porteur** : avec 2 bêtes seulement (`blocking_none`, `blocking_glass`, `episode_discarded`), `max_generation = 2`. La cible contaminée recontamine son porteur ; le plafond (0,5 × dose du porteur) empêche la dose de monter, mais la génération compte l'aller-retour comme un relais de plus. **Ouvert** : est-ce voulu, ou une entité ne doit-elle pas recevoir de contagion de celle qu'elle a contaminée ?
+    - **La chaîne ne se mesure pas encore** (corrigé le 31/12/2026, après le rapport du troisième lancement) : `max_generation` vaut 3 au deuxième lancement, 2 au troisième, donc pas de résultat stable. Le scénario lui-même ne mesure pas une chaîne : la ligne (14 blocs) dépasse la plateforme et traverse les tests voisins (1207 rayons arrêtés, blocage médian ~14, sans aucun mur dans le scénario), et au niveau IV (portée 12) le premier mutant touche directement 6 des 7 autres. Voir P5.
+
+**Proposé** (rien de décidé)
+
+- P3. Coût du gaz (scénario 7) gardé en manuel tant que l'étalement n'est pas codé : les ms dépendent de la machine et ne se comparent qu'avant / après sur la même machine.
+- P4. Ne prendre que les sessions faites avec le modèle actuel (après le 29/12/2026 pour les dégâts, l'armure et le seuil). 36 sessions (2,5 Mo) existent, la plupart avec d'anciennes valeurs.
+- P5 (31/12/2026). Scénario 5 refait pour mesurer une vraie chaîne. Cause probable de la partie bloquée, non vérifiée en jeu : les marques que le framework pose sur les tests finis (beacon sur blocs de fer, vitre colorée ; le message « Bring Home the Beacon » va dans ce sens). Pistes : une structure à part assez longue pour la ligne (à enregistrer en jeu avec un bloc de structure), ou une ligne plus courte avec des écarts calés sur les portées (3 blocs par niveau : 12 au niveau IV, 9 au III).
+- P6 (31/12/2026). Rapport, tableau « Rises » : mettre à part les montées qui ont lieu au tick d'un événement `dose packet` de la même entité. Les paquets du scénario 4 donnent des montées en 0 tick (start → II, III ou IV d'un coup), mélangées aux temps de la formule, alors que V13 les veut comparables au tableau calculé.
+- P7 (31/12/2026). Télémétrie des dégâts (`RadiationTelemetry.onRadiationDamage`), deux erreurs de comptage :
+  - l'excédent du coup fatal (dégâts au-delà des PV restants) est compté dans `damage_reduced`, que le rapport attribue à la Résistance, aux frames ou à d'autres mods (au niveau IV, 3 coups « réduits » sur des mobs sans protection). Proposé : une métrique à part pour cet excédent ;
+  - les coups pendant l'animation de mort (20 ticks) sont refusés par `hurt` et comptés comme ignorés par les frames (1 par joueur, 1 par mob et par session). Proposé : ne pas compter les coups sur une entité déjà mourante.
 
 **Ouvert**
 

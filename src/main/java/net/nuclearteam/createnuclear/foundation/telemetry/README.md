@@ -392,7 +392,7 @@ The main choices behind the system, and why they were made.
 
 14. **One event per line**: `[+tick][LEVEL][module/category][subject] message {k=v, …}`. A value containing a space, `,`, `=`, `{`, `}` or `"` is quoted; backslashes, new lines and tabs are escaped. *Why:* the file can be read and filtered with `grep`, and you can always tell where a value ends.
 15. **Two sinks with different roles.** `log` copies `WARN` and above to the game log (`latest_log_level`); `text` writes every recorded event to the session file. The text file is flushed at once on `WARN` or `ERROR`, otherwise every 20 ticks, and stops at 256 MiB with a `# truncated` line. A failing sink is removed; with no sink left the session stops. *Why:* `latest.log` stays readable, a crash loses at most 20 ticks of minor events, and a long `TRACE` session cannot fill the disk.
-16. **Session events are never filtered.** `session started`, `config`, `config changed`, `module removed` and `session stopped` use the reserved module `telemetry`. The `config` line lists the settings that differ from their default. *Why:* a file must say by itself which settings produced it. A log once looked clean only because `level_health` was set to `ERROR`.
+16. **Session events are never filtered.** `session started`, `config`, `config changed`, `module removed` and `session stopped` use the reserved module `telemetry`. The `config` line lists the settings that differ from their default. `session started` carries `scenario=` when an automated test batch started the session. *Why:* a file must say by itself which settings produced it. A log once looked clean only because `level_health` was set to `ERROR`.
 
 ### Privacy
 

@@ -11,10 +11,16 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * The sessions read: how long they recorded, how they stopped, their telemetry config and the server load.
+ * The sessions read: scenario, how long they recorded, how they stopped, their telemetry config and the server load.
  * Read it first: a session cut short, truncated or with a non-default config changes what the other sections mean.
+ * <p>
+ * The scenario column tells the sessions of the automated test batch apart (one session per scenario); pass their ids
+ * to {@code -PtelemetrySessions} to build a report of one scenario only.
  */
 public final class SessionsSection implements ReportSection {
+    /** Shown for a session started by hand ({@code /cn telemetry start}): its {@code session started} has no scenario. */
+    static final String MANUAL = "manual";
+
     @Override
     public String title() {
         return "Sessions";
@@ -32,6 +38,7 @@ public final class SessionsSection implements ReportSection {
             List<Double> mspt = server.all("mspt");
             rows.add(List.of(
                     s.id(),
+                    scenario(s),
                     ticks(s.recordedTicks()),
                     s.stopped().map(l -> l.text("reason")).orElse("**not stopped**"),
                     String.join(", ", s.modules()),
@@ -40,9 +47,16 @@ public final class SessionsSection implements ReportSection {
                     num(Stats.median(mspt)) + " / " + num(Stats.max(mspt)),
                     notes(s)));
         }
-        out.table(List.of("Session", "Recorded", "Stop", "Modules", "Telemetry config", "Players (max)", "mspt median / max", "Notes"), rows);
+        out.table(List.of("Session", "Scenario", "Recorded", "Stop", "Modules", "Telemetry config", "Players (max)", "mspt median / max", "Notes"), rows);
         out.paragraph("The telemetry config is the one of `createnuclear-telemetry.toml`. The server config "
                 + "(`createnuclear-server.toml`, radiation values) is not recorded: note it with the session.");
+    }
+
+    /** The {@code scenario} of {@code session started}, or {@value #MANUAL} if the session has none. */
+    static String scenario(SessionLog s) {
+        return s.events("session started").findFirst()
+                .map(l -> l.text("scenario"))
+                .orElse(null) instanceof String name && !name.isBlank() ? name : MANUAL;
     }
 
     /** {@code default}, the changed keys of the {@code config} line, or {@code –} if the session has none. */

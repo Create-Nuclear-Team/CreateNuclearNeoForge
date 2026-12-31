@@ -73,7 +73,9 @@ public class RadiationAccumulationGameTest {
 
         boolean applied = pig.addEffect(new MobEffectInstance(CNEffects.RADIATION, 900, 0)); // potion: 45 s, level I
         helper.assertFalse(applied, "the effect itself must not be applied");
-        assertClose(helper, "dose from the potion", 45 * config().effectDosePerSecond.get(), dose(pig));
+        // Level I: raised to the no-effect threshold first, then the margin of the duration on top
+        assertClose(helper, "dose from the potion",
+                config().radiationLevel0.get() + 45 * config().effectDosePerSecond.get(), dose(pig));
 
         // A level II potion (half the duration) must give more than level I: threshold of level II + its margin
         Pig other = helper.spawn(EntityType.PIG, PIG_POS.east(2));
