@@ -54,6 +54,7 @@ public class RadiationCapability {
     private ResourceLocation lastBiomeLocation;
     private double contagionDose;
     private int contagionTicks;
+    private boolean synced = false;
 
     public double getRadiation() { return this.radiation; }
     public void setRadiation(double value) { this.radiation = value; }
@@ -90,8 +91,11 @@ public class RadiationCapability {
 
     public static void applyContagion(LivingEntity entity, double doseValue, int durationTicks) {
         RadiationCapability cap = entity.getData(CNAttachmentTypes.RADIATION);
-        cap.setContagionDose(doseValue);
-        cap.setContagionTicks(durationTicks);
+        if (cap.getContagionDose() != doseValue || cap.getContagionTicks() != durationTicks) {
+            cap.setContagionDose(doseValue);
+            cap.setContagionTicks(durationTicks);
+            cap.synced = false;
+        }
     }
 
     public static void tickRadiation(LivingEntity entity) {
@@ -103,14 +107,15 @@ public class RadiationCapability {
         if (!canBeIrradiated(entity)) return;
 
         RadiationCapability cap = entity.getData(CNAttachmentTypes.RADIATION);
+        boolean dirty = !cap.synced;
 
         if (entity instanceof Player player) {
             long newHash = InventoryHashUtil.compute(player);
             if (newHash != cap.getInventoryHash()) {
                 cap.setInventoryHash(newHash);
                 cap.setRadiation(Math.max(0, computeItemRadiation(player)));
+                dirty = true;
             }
-            player.syncData(CNAttachmentTypes.RADIATION);
         } else {
             cap.setRadiation(Math.max(0, computeItemRadiation(entity)));
         }
@@ -119,10 +124,17 @@ public class RadiationCapability {
         ResourceLocation biomeLoc = biomeKey != null ? biomeKey.location() : null;
         if (!Objects.equals(biomeLoc, cap.getLastBiomeLocation())) {
             cap.setLastBiomeLocation(biomeLoc);
+            dirty = true;
         }
 
         if (cap.getContagionTicks() > 0) {
             cap.setContagionTicks(cap.getContagionTicks() - 1);
+            dirty = true;
+        }
+
+        if (entity instanceof Player player && dirty) {
+            player.syncData(CNAttachmentTypes.RADIATION);
+            cap.synced = true;
         }
 
         double contagionDose = cap.getContagionTicks() > 0 ? cap.getContagionDose() : 0;

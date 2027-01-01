@@ -32,7 +32,10 @@ public abstract class VicinityEffect extends MobEffect {
     public boolean applyEffectTick(LivingEntity entity, int amplifier) {
         long currentTime = entity.level().getGameTime();
 
-        if (currentTime - lastCleanup > 1200) {
+        if (currentTime < lastCleanup) {
+            cooldowns.clear();
+            lastCleanup = currentTime;
+        } else if (currentTime - lastCleanup > 1200) {
             cooldowns.values().removeIf(expiry -> expiry < currentTime);
             lastCleanup = currentTime;
         }

@@ -31,6 +31,8 @@ public class NuclearMushroomCloudParticle extends Particle {
     private static final int BALL_FOR = 10;
     private static final int GLOW_FOR = 20;
     private static final int FADE_SPEED = 10;
+    private static final int MAX_SMOKE_PARTICLES_PER_TICK = 12;
+    private static final int MAX_EXPLOSION_PARTICLES_PER_TICK = 24;
     private final float scale;
 
     private boolean playedRinging;
@@ -72,12 +74,14 @@ public class NuclearMushroomCloudParticle extends Particle {
         } else if (age < lifetime - FADE_SPEED) {
             float life = (float) (Math.log(1 + (age - BALL_FOR) / (float) (lifetime - BALL_FOR))) * 2F;
             float explosionSpread = (12 * life + 4F) * scale;
-            for (int i = 0; i < (1 + random.nextInt(2)) * scale; i++) {
+            int smokeCount = Math.min((int) Math.ceil((1 + random.nextInt(2)) * scale), MAX_SMOKE_PARTICLES_PER_TICK);
+            for (int i = 0; i < smokeCount; i++) {
                 Vec3 from = new Vec3(level.random.nextFloat() - 0.5F, level.random.nextFloat() - 0.5F, level.random.nextFloat() - 0.5F).scale(scale * 1.4F).add(this.x, this.y, this.z);
                 Vec3 away = new Vec3(level.random.nextFloat() - 0.5F, level.random.nextFloat() - 0.5F, level.random.nextFloat() - 0.5F).scale(2.34F);
                 this.level.addParticle(CNParticleRegistry.NUCLEAR_MUSHROOM_CLOUD_SMOKE.get(), from.x, from.y, from.z, away.x, away.y, away.z);
             }
-            for (int j = 0; j < scale * scale; j++) {
+            int explosionCount = Math.min((int) Math.ceil(scale * scale), MAX_EXPLOSION_PARTICLES_PER_TICK);
+            for (int j = 0; j < explosionCount; j++) {
                 Vec3 explosionBase = new Vec3((level.random.nextFloat() - 0.5F) * explosionSpread, (-0.6F + level.random.nextFloat() * 0.5F) * explosionSpread * 0.1F, (level.random.nextFloat() - 0.5F) * explosionSpread).add(this.x, this.y, this.z);
                 this.level.addParticle(CNParticleRegistry.NUCLEAR_MUSHROOM_CLOUD_EXPLOSION.get(), explosionBase.x, explosionBase.y, explosionBase.z, 0, 0, 0);
             }
@@ -112,10 +116,11 @@ public class NuclearMushroomCloudParticle extends Particle {
         int left = lifetime - age;
         float alpha = left <= FADE_SPEED ? left / (float) FADE_SPEED : 1.0F;
         MODEL.animateParticle(age, Maths.smin(life, 1.0F, 0.5F), partialTick);
-        VertexConsumer baseConsumer = multibuffersource$buffersource.getBuffer(RenderType.entityTranslucent(pink ? TEXTURE_PINK : TEXTURE));
+        RenderType renderType = RenderType.entityTranslucent(pink ? TEXTURE_PINK : TEXTURE);
+        VertexConsumer baseConsumer = multibuffersource$buffersource.getBuffer(renderType);
         int color = ((int)(alpha * 255.0F) << 24) | 0xFFFFFF;
         MODEL.renderToBuffer(posestack, baseConsumer, getLightColor(partialTick), OverlayTexture.NO_OVERLAY, color);
-        multibuffersource$buffersource.endBatch();
+        multibuffersource$buffersource.endBatch(renderType);
         posestack.popPose();
     }
 

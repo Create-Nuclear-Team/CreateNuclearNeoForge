@@ -1,7 +1,6 @@
 package net.nuclearteam.createnuclear.content.multiblock.pattern;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.nuclearteam.createnuclear.CNBlocks;
@@ -23,15 +22,18 @@ public class ReactorPattern {
     }
 
     private void scanControllerCandidates(BlockPos blockPos, Level level, ControllerVisitor visitor) {
-        BlockPos newBlock;
-        Vec3i pos = new Vec3i(blockPos.getX(), blockPos.getY(), blockPos.getZ());
-        for (int y = pos.getY()-5; y != pos.getY()+6; y+=1) {
-            for (int x = pos.getX()-9; x != pos.getX()+10; x+=1) {
-                for (int z = pos.getZ()-9; z != pos.getZ()+10; z+=1) {
-                    newBlock = new BlockPos(x, y, z);
-                    if (level.getBlockState(newBlock).is(CNBlocks.REACTOR_CONTROLLER.get())
-                            && level.getBlockEntity(newBlock) instanceof ReactorControllerBlockEntity entity) {
-                        if (visitor.visit(newBlock, entity)) {
+        BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
+        int baseX = blockPos.getX();
+        int baseY = blockPos.getY();
+        int baseZ = blockPos.getZ();
+        for (int y = baseY - 5; y != baseY + 6; y += 1) {
+            for (int x = baseX - 9; x != baseX + 10; x += 1) {
+                for (int z = baseZ - 9; z != baseZ + 10; z += 1) {
+                    mutablePos.set(x, y, z);
+                    if (!level.isLoaded(mutablePos)) continue;
+                    if (level.getBlockState(mutablePos).is(CNBlocks.REACTOR_CONTROLLER.get())
+                            && level.getBlockEntity(mutablePos) instanceof ReactorControllerBlockEntity entity) {
+                        if (visitor.visit(mutablePos.immutable(), entity)) {
                             return;
                         }
                     }
