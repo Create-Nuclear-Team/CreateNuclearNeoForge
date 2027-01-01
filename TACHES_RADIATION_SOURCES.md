@@ -854,10 +854,25 @@ But : qu'un autre mod puisse **lire, produire et réagir** à la radiation sans 
 
 #### Fait
 
-Rien dans cette tâche. Existe déjà : `IRadiationSource` et `RadiationRegistry` (items, tags d'items, biomes) ; le registre `RadiationEmitters` (tâche 5) ; l'attribut `IRRADIATED_RESISTANCE`, le tag `createnuclear:irradiated_immune` et `entity_blacklist`.
+Existait déjà : `IRadiationSource` et `RadiationRegistry` (items, tags d'items, biomes) ; le registre `RadiationEmitters` (tâche 5) ; l'attribut `IRRADIATED_RESISTANCE`, le tag `createnuclear:irradiated_immune` et `entity_blacklist`.
+
+- [x] Origines de contagion ouvertes aux autres mods (01/01/2027), selon le choix retenu dans « Produire de la radiation » ci-dessous :
+  - `api/radiation/IContagionOrigin` : `ResourceLocation id()`, `of(id)` qui renvoie le record imbriqué `IContagionOrigin.Simple`, javadoc « comparer avec `id()`, jamais avec `==` » ;
+  - `ContagionOrigin` implémente l'interface, `id()` renvoie `createnuclear:<nom>` ; les appelants (fluide, feu de camp, ventilateur, fuite de tuyau, gametests) ne changent pas ;
+  - `ContagionTelemetry` : `Map<ResourceLocation, …>` remplie au premier usage à la place des tableaux par `ordinal()` ;
+  - `RadiationCapability` : `contactOrigin`, `getContactOrigin()` et `applyContactRate` prennent `IContagionOrigin` ;
+  - `/cn radiation info source` affiche l'id complet de la dernière origine (`createnuclear:campfire`) ;
+  - test unitaire `ContagionTelemetryTest` (5 tests, `./gradlew test`) : clés des origines, clés inchangées pour les origines de Create Nuclear, caractères remplacés, collision acceptée.
+
+**Validé** (01/01/2027)
+
+- Le record renvoyé par `IContagionOrigin.of(id)` est imbriqué dans l'interface : `IContagionOrigin.Simple`.
+- Clé d'une origine dans les métriques (`applied_<clé>`, `started_<clé>`) et dans les attributs `origin` / `last_origin` : le chemin seul pour Create Nuclear (`campfire`, inchangé par rapport aux sessions déjà enregistrées), `<mod>_<chemin>` pour un autre mod. Les caractères autres que `a-z`, `0-9` et `_` (`/`, `.`, `-`) deviennent `_`. Limite acceptée : deux ids peuvent donner la même clé (`a:b_c` et `a_b:c`), leurs applications sont alors comptées ensemble.
+- `applyContactRate` reste dans `content/` : seul le type de son paramètre change. Son équivalent public viendra avec la façade « Produire ».
 
 #### Reste à faire
 
+- [ ] **Découpage de `RadiationCapability`** (validé le 01/01/2027), au début de la conception des façades, dans un commit à part, sans changer le comportement. Le fichier (~650 lignes) mêle l'état et les codecs, les sources (`applyContactRate`, `applyEntityContagion`, `addDosePacket`, `onEffectApplicable`), le tick, la radiation des items, l'immunité et la résistance, le niveau et l'effet. Les façades Lecture, Produire et Protection recoupent ces blocs : c'est l'API qui décide où couper. Découpage en TDD, sauf là où un test n'apporte rien. Coût : 53 appels dans 14 fichiers (dont 26 dans `RadiationAccumulationGameTest`).
 - [ ] **Lecture** : façade (par exemple `RadiationApi`) pour la concentration et le débit de gaz à une position, la dose accumulée et le débit d'une entité avec leur détail, son niveau de Radiation, `canBeIrradiated`.
 - [ ] **Produire de la radiation** :
   - apporter une dose (paquet ou débit) avec une origine propre au mod appelant : `applyContagion` est dans `content/` et l'enum `ContagionOrigin` est fermé. Choix retenu pour l'origine :
@@ -890,6 +905,9 @@ Rien dans cette tâche. Existe déjà : `IRadiationSource` et `RadiationRegistry
 
 - [ ] **Validation par un addon réel** : il doit pouvoir tout faire sans importer `content/`. Cas de test : `CreateNuclearReforged`, qui utilise aujourd'hui `RadiationCapability.applyContagion` / `canBeIrradiated` et `RadiationItem` directement.
 - [ ] Origines d'un addon (`IContagionOrigin.of(id)` et enum propre) : comptées à part dans la télémétrie (`applied_<mod>_<origine>`).
+  - [x] Noms des clés vérifiés par `ContagionTelemetryTest` (01/01/2027).
+  - [ ] Comptage en jeu : pas encore d'addon réel pour le vérifier.
+- [ ] Session de télémétrie après le passage aux ids : `applied_campfire`, `started_campfire` et `origin=campfire` sortent comme avant.
 
 ## Évolution envisagée : niveau de radiation par chunk
 

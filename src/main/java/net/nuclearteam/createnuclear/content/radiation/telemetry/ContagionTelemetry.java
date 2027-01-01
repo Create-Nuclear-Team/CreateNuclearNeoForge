@@ -1,7 +1,10 @@
 package net.nuclearteam.createnuclear.content.radiation.telemetry;
 
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.nuclearteam.createnuclear.CNAttachmentTypes;
+import net.nuclearteam.createnuclear.CreateNuclear;
+import net.nuclearteam.createnuclear.api.radiation.IContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
@@ -21,15 +24,17 @@ import java.util.*;
  * <p>
  * Two kinds of contagion, both <b>rates</b>:
  * <ul>
- *   <li><b>contact</b> (uranium fluid, campfire, fan, pipe leak): a rate held {@code CONTACT_HOLD_TICKS} after the
- *       last call;</li>
+ *   <li><b>contact</b> (uranium fluid, campfire, fan, pipe leak, or an origin from another mod): a rate held
+ *       {@code CONTACT_HOLD_TICKS} after the last call;</li>
  *   <li><b>entity sources</b>: every entity with a dose emits once per emission window
  *       ({@link EntityRadiationSource#EMISSION_INTERVAL} ticks), and the gain stops at the contagion cap
  *       ({@code contagion_coefficient × dose of the carrier}).</li>
  * </ul>
  * Metrics ({@code contagion}):
  * <ul>
- *   <li>applications and episode starts per origin ({@code applied_<origin>}, {@code started_<origin>});</li>
+ *   <li>applications and episode starts per origin ({@code applied_<origin>}, {@code started_<origin>}); the
+ *       origin key is the id path for Create Nuclear ({@code applied_campfire}) and {@code <mod>_<path>} for another
+ *       mod ({@code applied_<mod>_<origin>}), see {@link #keyOf(ResourceLocation)};</li>
  *   <li>contribution of each entity source: {@code entity_rate} (rate received), {@code entity_distance},
  *       {@code carrier_level} (display level, 1 = Radiation I), {@code carrier_strength}, {@code entity_blocked}
  *       (blocking crossed by the ray);</li>
@@ -45,7 +50,8 @@ import java.util.*;
  * and at DEBUG otherwise. Applications during an episode are only counted: a campfire applies its rate every tick.
  * {@code contagion ended} gives a {@code reason}: {@value #STOPPED} (normal end, the only one in the episode
  * distributions), {@code death}, the removal reason ({@code discarded}, {@code unloaded_to_chunk}...) through
- * {@link RadiationTelemetryEvents}, or {@code immune} when the entity becomes immune and loses its dose.
+ * {@link RadiationTelemetryEvents}, or {@code immune} when the entity becomes immune and loses its dose. The
+ * {@code origin} and {@code last_origin} attributes use the same origin key as the metrics.
  * <p>
  * Generation: 0 for an entity irradiated by its own sources (items, biome, gas, contact, packet); an entity whose
  * dose only rises through entity contagion takes the generation of its most irradiated carrier + 1. The contagion is
@@ -64,9 +70,11 @@ public final class ContagionTelemetry {
     /** Below this gap, a gain equals the uncapped entity gain (floating point noise). */
     private static final double EPSILON = 1e-9;
 
-    /** Metric names per origin, built once: no string concatenation on every application. */
-    private static final String[] APPLIED = namesPerOrigin("applied_");
-    private static final String[] STARTED = namesPerOrigin("started_");
+    /**
+     * Metric names per origin id, built on first use: no string concatenation on every application. Kept across
+     * resets (names only, no state). Server thread only, like the rest of this class.
+     */
+    private static final Map<ResourceLocation, OriginNames> NAMES = new HashMap<>();
 
     /** Contagion episodes in progress, by entity; memory only, never written. */
     private static final Map<UUID, Episode> episodes = new HashMap<>();
@@ -79,13 +87,13 @@ public final class ContagionTelemetry {
     /** One contagion episode: from the first contagion rate to the first tick without any. */
     private static final class Episode {
         final long start;
-        ContagionOrigin origin;
+        IContagionOrigin origin;
         int applications = 1;
         double peakRate;
         long ticksCapped;
         double entityDose;
 
-        private Episode(long start, ContagionOrigin origin, double rate) {
+        private Episode(long start, IContagionOrigin origin, double rate) {
             this.start = start;
             this.origin = origin;
             this.peakRate = rate;
@@ -94,6 +102,15 @@ public final class ContagionTelemetry {
 
     /** Carrier giving the generation of a target for one emission window. */
     private record Candidate(long window, double carrierDose, int generation) {}
+
+    /**
+     * Names derived from one origin id.
+     *
+     * @param key     origin key, used as the {@code origin} / {@code last_origin} attribute
+     * @param applied {@code applied_<key>}
+     * @param started {@code started_<key>}
+     */
+    private record OriginNames(String key, String applied, String started) {}
 
     private ContagionTelemetry() {}
 
@@ -106,15 +123,15 @@ public final class ContagionTelemetry {
     }
 
     /**
-     * A contact rate is applied (uranium fluid, campfire, fan, pipe leak). Only called while the module is
-     * recorded, on the server, for entities that can be irradiated.
+     * A contact rate is applied (uranium fluid, campfire, fan, pipe leak, or an origin from another mod). Only
+     * called while the module is recorded, on the server, for entities that can be irradiated.
      *
      * @param rate contact rate
      */
-    public static void onContact(LivingEntity target, ContagionOrigin origin, double rate) {
+    public static void onContact(LivingEntity target, IContagionOrigin origin, double rate) {
         // A dying entity still ticks during its death animation: its episode was closed by onRemoved
         if (target.isDeadOrDying()) return;
-        Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION).inc(APPLIED[origin.ordinal()]);
+        Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION).inc(namesOf(origin).applied());
         if (!refresh(target, origin, rate)) {
             startEpisode(target, origin, rate).emit();
         }
@@ -133,7 +150,7 @@ public final class ContagionTelemetry {
         // Same as onContact: no new episode during the death animation
         if (target.isDeadOrDying()) return;
         MetricSet m = Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION);
-        m.inc(APPLIED[ContagionOrigin.ENTITY.ordinal()]);
+        m.inc(namesOf(ContagionOrigin.ENTITY).applied());
 
         int level = EntityRadiationSource.level(carrierDose);
         double distance = carrier.position().distanceTo(target.position());
@@ -182,7 +199,7 @@ public final class ContagionTelemetry {
      *
      * @return {@code false} if the entity has no episode in progress: a new one must be started
      */
-    private static boolean refresh(LivingEntity target, ContagionOrigin origin, double rate) {
+    private static boolean refresh(LivingEntity target, IContagionOrigin origin, double rate) {
         Episode episode = episodes.get(target.getUUID());
         if (episode == null) return false;
         episode.origin = origin;
@@ -192,9 +209,10 @@ public final class ContagionTelemetry {
     }
 
     /** Starts an episode and returns its {@code contagion started} event, to be completed and emitted. */
-    private static EventBuilder startEpisode(LivingEntity target, ContagionOrigin origin, double rate) {
+    private static EventBuilder startEpisode(LivingEntity target, IContagionOrigin origin, double rate) {
         episodes.put(target.getUUID(), new Episode(target.level().getGameTime(), origin, rate));
-        Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION).inc(STARTED[origin.ordinal()]);
+        OriginNames names = namesOf(origin);
+        Telemetry.metrics(RadiationTelemetryModule.ID, CONTAGION).inc(names.started());
 
         String label = RadiationTelemetry.labelOf(target);
         EventBuilder event = Telemetry.event(RadiationCategory.CONTAGION, label != null ? TelemetryLevel.INFO : TelemetryLevel.DEBUG)
@@ -202,7 +220,7 @@ public final class ContagionTelemetry {
                 .msg("contagion started");
         if (label != null) event.attr("entity", label);
         event.attr("type", target) // reduced to <player> or the type id by the PrivacyFilter
-                .attr("origin", origin.id())
+                .attr("origin", names.key())
                 .attr("rate", rate);
         RadiationTelemetry.withProtection(event, "", target);
         return event;
@@ -275,14 +293,22 @@ public final class ContagionTelemetry {
         m.observe("entity_blocked_out_value", blocked);
     }
 
-    /** @return one metric name per origin ({@code prefix + id}), indexed by ordinal */
-    private static String[] namesPerOrigin(String prefix) {
-        ContagionOrigin[] origins = ContagionOrigin.values();
-        String[] names = new String[origins.length];
-        for (ContagionOrigin origin : origins) {
-            names[origin.ordinal()] = prefix + origin.id();
-        }
-        return names;
+    /** @return the names of this origin, built on its first use */
+    private static OriginNames namesOf(IContagionOrigin origin) {
+        return NAMES.computeIfAbsent(origin.id(), id -> {
+            String key = keyOf(id);
+            return new OriginNames(key, "applied_" + key, "started_" + key);
+        });
+    }
+
+    /**
+     * Origin key used in metric names and attributes: the path alone for Create Nuclear ({@code campfire}),
+     * {@code <namespace>_<path>} for another mod. Characters other than lower case letters, digits and {@code _}
+     * ({@code /}, {@code .}, {@code -} allowed in ids) become {@code _}, so the key stays a plain metric name.
+     */
+    static String keyOf(ResourceLocation id) {
+        String key = CreateNuclear.MOD_ID.equals(id.getNamespace()) ? id.getPath() : String.join("_", id.getNamespace(), id.getPath());
+        return key.replaceAll("[^a-z0-9_]", "_");
     }
 
     /**
@@ -309,7 +335,7 @@ public final class ContagionTelemetry {
                 .attr("reason", reason)
                 .attr("ticks", ticks)
                 .attr("applications", episode.applications)
-                .attr("last_origin", episode.origin.id())
+                .attr("last_origin", namesOf(episode.origin).key())
                 .attr("peak_rate", episode.peakRate)
                 .attr("ticks_capped", episode.ticksCapped)
                 .attr("entity_dose", episode.entityDose)

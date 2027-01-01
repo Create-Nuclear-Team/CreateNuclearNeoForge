@@ -25,9 +25,9 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.nuclearteam.createnuclear.CNAttachmentTypes;
 import net.nuclearteam.createnuclear.CNEffects;
+import net.nuclearteam.createnuclear.api.radiation.IContagionOrigin;
 import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
 import net.nuclearteam.createnuclear.content.radiation.BiomeRadiation;
-import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
 import net.nuclearteam.createnuclear.content.radiation.capability.RadiationCapability;
 import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
@@ -290,7 +290,8 @@ public class RadiationInfoCommand {
      * <ul>
      *   <li>received contagion (rate and cap) and the carrier that sets the cap: name and position, "none" without
      *       contagion, "not loaded" if the carrier is in another dimension or an unloaded chunk;</li>
-     *   <li>last contact: origin ("-" if unknown, e.g. just after a reload), rate and ticks left;</li>
+     *   <li>last contact: origin id ({@code createnuclear:campfire}, or the id of another mod's origin; "-" if
+     *       unknown, e.g. just after a reload), rate and ticks left;</li>
      *   <li>emission: strength and range of its level.</li>
      * </ul>
      *
@@ -314,10 +315,11 @@ public class RadiationInfoCommand {
                     pos.getX(), pos.getY(), pos.getZ())).newLine();
         }
 
-        ContagionOrigin origin = cap.getContactOrigin();
+        IContagionOrigin origin = cap.getContactOrigin();
         int sourceLevel = EntityRadiationSource.level(cap.getDose());
         builder
-                .add(CreateNuclearLang.translate("command.radiation.info.contact", origin != null ? origin.id() : "-",
+                // String, not the ResourceLocation: translation arguments must be a string, a number or a component
+                .add(CreateNuclearLang.translate("command.radiation.info.contact", origin != null ? origin.id().toString() : "-",
                         format(cap.getContactRate()), cap.getContactTicks()))
                 .newLine()
                 .add(CreateNuclearLang.translate("command.radiation.info.emission",

@@ -25,10 +25,10 @@ import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.nuclearteam.createnuclear.*;
 import net.nuclearteam.createnuclear.CNTags.CNEntityTags;
+import net.nuclearteam.createnuclear.api.radiation.IContagionOrigin;
 import net.nuclearteam.createnuclear.api.radiation.IRadiationSource;
 import net.nuclearteam.createnuclear.api.radiation.RadiationRegistry;
 import net.nuclearteam.createnuclear.content.radiation.BiomeRadiation;
-import net.nuclearteam.createnuclear.content.radiation.ContagionOrigin;
 import net.nuclearteam.createnuclear.content.radiation.EntityRadiationSource;
 import net.nuclearteam.createnuclear.content.radiation.gas.RadiationGasExposure;
 import net.nuclearteam.createnuclear.content.radiation.telemetry.ContagionTelemetry;
@@ -137,7 +137,7 @@ public class RadiationCapability {
     private UUID pendingEntityCarrier;
     /** Origin of {@link #contactRate}: the contact with the strongest rate. {@code null} after a reload, until the next contact. */
     @Nullable
-    private ContagionOrigin contactOrigin;
+    private IContagionOrigin contactOrigin;
     /** Total rate of the last tick (items, place, gas, contact, entities), before resistance and before the contagion cap. */
     private double lastTotalRate;
     /** Dose change of the last tick: gain, decay, or 0 (decay delay, {@code max_dose} reached). Dose packets excluded. */
@@ -181,9 +181,12 @@ public class RadiationCapability {
         return this.pendingEntityCap >= this.entityCap ? this.pendingEntityCarrier : this.entityCarrier;
     }
 
-    /** @return origin of the last strongest contact ({@link #getContactRate}), {@code null} if unknown */
+    /**
+     * @return origin of the last strongest contact ({@link #getContactRate}), {@code null} if unknown. May come from
+     *         another mod: compare with {@link IContagionOrigin#id()}
+     */
     @Nullable
-    public ContagionOrigin getContactOrigin() { return this.contactOrigin; }
+    public IContagionOrigin getContactOrigin() { return this.contactOrigin; }
 
     /** @return total rate of the last tick, before resistance (see {@link #lastTotalRate}) */
     public double getLastTotalRate() { return this.lastTotalRate; }
@@ -240,11 +243,13 @@ public class RadiationCapability {
     // ------------------------------------------------------------------ sources
 
     /**
-     * Contact source (uranium fluid, campfire, fan, pipe leak): gives {@code rate} for {@link #CONTACT_HOLD_TICKS}
-     * ticks. To be called every tick (or at least every {@link #CONTACT_HOLD_TICKS} ticks) while the contact lasts.
-     * Several contacts at once: the strongest rate wins.
+     * Contact source (uranium fluid, campfire, fan, pipe leak, or an origin from another mod): gives {@code rate} for
+     * {@link #CONTACT_HOLD_TICKS} ticks. To be called every tick (or at least every {@link #CONTACT_HOLD_TICKS} ticks)
+     * while the contact lasts. Several contacts at once: the strongest rate wins.
+     *
+     * @param origin where the contact comes from; only used by telemetry and the debug command
      */
-    public static void applyContactRate(LivingEntity target, double rate, ContagionOrigin origin) {
+    public static void applyContactRate(LivingEntity target, double rate, IContagionOrigin origin) {
         if (target.level().isClientSide) return;
         // Before getData: an entity that cannot gain any dose has nothing to store
         if (!canBeIrradiated(target)) return;
