@@ -186,7 +186,7 @@
   "createnuclear.command.radiation.info.trend.max": "- At max dose",
   "createnuclear.command.radiation.info.trend.rising": "- Rising: %s in %s s",
   "createnuclear.command.radiation.info.unknown.option": "Unknown option: %s (valid: %s)",
-  "createnuclear.command.radiation.info.zone": "- Zone: center %s %s %s, radius %s, strength %s, distance %s, rate %s, age %s s",
+  "createnuclear.command.radiation.info.zone": "- Zone: center %s %s %s, radius %s, strength %s, distance %s, rate %s (without walls %s, walls %s), age %s s",
   "createnuclear.command.radiation.info.zone.chunk": "- Irradiated chunk: %s, explosion zones in this dimension: %s",
   "createnuclear.command.radiation.visible.already.off": "Gas already invisible for you",
   "createnuclear.command.radiation.visible.already.on": "Gas already visible for you",

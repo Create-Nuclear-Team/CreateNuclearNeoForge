@@ -58,7 +58,8 @@ import java.util.stream.Collectors;
  *       rate and ticks left), emission as an entity source (strength and range);</li>
  *   <li>{@code effect}: resistance and protection state (immune, adapted, invulnerable, affected by potions), effect
  *       actually applied and damage per hit (or why there is none);</li>
- *   <li>{@code place}: irradiated chunk, explosion zones acting here, biome value, last biome;</li>
+ *   <li>{@code place}: irradiated chunk, explosion zones acting here (rate behind the walls, without walls, and
+ *       blocking crossed), biome value, last biome;</li>
  *   <li>{@code all}: every detail above, without the filter.</li>
  * </ul>
  * The details only apply to living entities: a painting or a dropped item only shows its position and "no data".
@@ -199,7 +200,7 @@ public class RadiationInfoCommand {
                 if (options.contains(InfoOption.RATE)) addRates(builder, level, living, pos, cap);
                 if (options.contains(InfoOption.SOURCE) && cap != null) addSource(builder, level, cap);
                 if (options.contains(InfoOption.EFFECT)) addEffect(builder, living, cap);
-                if (options.contains(InfoOption.PLACE)) addPlace(builder, level, pos, cap);
+                if (options.contains(InfoOption.PLACE)) addPlace(builder, level, living, pos, cap);
             }
 
             MutableComponent component = builder
@@ -219,10 +220,10 @@ public class RadiationInfoCommand {
     }
 
     /**
-     * {@code rate}: rate of each source, read like {@code tickRadiation} (place rate at the block position, gas rate
-     * = max of feet / eyes, items × {@code item_rate_factor}, contact only while it is still active), then, with
-     * radiation data, the total rate and dose change kept by the last tick, the trend ({@link #addTrend}) and the
-     * delay before decay.
+     * {@code rate}: rate of each source, read like {@code tickRadiation} (place rate behind the walls, from the centre
+     * of the bounding box, see {@link BiomeRadiation#getRate}; gas rate = max of feet / eyes; items ×
+     * {@code item_rate_factor}; contact only while it is still active), then, with radiation data, the total rate and
+     * dose change kept by the last tick, the trend ({@link #addTrend}) and the delay before decay.
      *
      * @param cap {@code null} without radiation data: items, contact and entities are then 0, no total, trend or
      *            decay line
@@ -235,7 +236,7 @@ public class RadiationInfoCommand {
         builder
                 .add(CreateNuclearLang.translate("command.radiation.info.rates",
                         format(RadiationGasExposure.getRate(level, living)),
-                        format(BiomeRadiation.getRate(level, pos, biomeKey)),
+                        format(BiomeRadiation.getRate(level, living, biomeKey)),
                         format(itemRate), format(contactRate), format(entityRate)))
                 .newLine();
         if (cap != null) {
@@ -373,49 +374,53 @@ public class RadiationInfoCommand {
     }
 
     /**
-     * {@code place}: where the place rate comes from, at the block position of the target:
+     * {@code place}: where the place rate comes from, at the position of the target:
      * <ul>
      *   <li>whether the chunk is registered as irradiated, and the number of zones of the dimension;</li>
-     *   <li>each zone acting here ({@link PersistentIrradiatedZones#zonesAt}): centre, radius, strength, horizontal
-     *       distance, rate here and age. The combined rate ({@code max} / {@code sum}) is the one of {@code rate};</li>
+     *   <li>each zone acting here ({@link PersistentIrradiatedZones#exposuresAt}, from the centre of the bounding box):
+     *       centre, radius, strength, horizontal distance, rate behind the walls, rate without walls, blocking crossed
+     *       on the line to the centre, and age. A zone fully blocked by the walls is still listed, with a rate of 0.
+     *       The combined rate ({@code max} / {@code sum}) is the one of {@code rate};</li>
      *   <li>the biome: raw value and rate ({@code × biome_rate_factor}), used only outside a zone;</li>
      *   <li>with radiation data, the last biome where the radiation tick ran.</li>
      * </ul>
      *
      * @param cap {@code null} without radiation data: no last biome line
      */
-    private static void addPlace(LangBuilder builder, ServerLevel level, BlockPos pos, @Nullable RadiationCapability cap) {
+    private static void addPlace(LangBuilder builder, ServerLevel level, LivingEntity living, BlockPos pos, @Nullable RadiationCapability cap) {
         PersistentIrradiatedZones zones = PersistentIrradiatedZones.get(level);
         builder
-            .add(CreateNuclearLang.translate("command.radiation.info.zone.chunk",
-                String.valueOf(zones.containsChunk(new ChunkPos(pos))), zones.zoneCount()))
-            .newLine();
+                .add(CreateNuclearLang.translate("command.radiation.info.zone.chunk",
+                        String.valueOf(zones.containsChunk(new ChunkPos(pos))), zones.zoneCount()))
+                .newLine();
 
-        for (IrradiatedZone zone : zones.zonesAt(pos)) {
+        for (PersistentIrradiatedZones.ZoneExposure entry : zones.exposuresAt(level, BiomeRadiation.exposurePoint(living))) {
+            IrradiatedZone zone = entry.zone();
+            IrradiatedZone.Exposure exposure = entry.exposure();
             BlockPos center = zone.center();
             builder
-                .add(CreateNuclearLang.translate("command.radiation.info.zone",
-                    center.getX(), center.getY(), center.getZ(), zone.radius(), format(zone.strength()),
-                    format(zone.distanceTo(pos)), format(zone.rateAt(pos)),
-                    format((level.getGameTime() - zone.createdAt()) / 20.0)))
-                .newLine();
+                    .add(CreateNuclearLang.translate("command.radiation.info.zone",
+                            center.getX(), center.getY(), center.getZ(), zone.radius(), format(zone.strength()),
+                            format(zone.distanceTo(pos)), format(exposure.rate()), format(exposure.open()), format(exposure.blocked()),
+                            format((level.getGameTime() - zone.createdAt()) / 20.0)))
+                    .newLine();
         }
 
         ResourceKey<Biome> biomeKey = level.getBiome(pos).unwrapKey().orElse(null);
         if (biomeKey != null) {
             double value = RadiationRegistry.getRadiation(biomeKey, null);
             builder
-                .add(CreateNuclearLang.translate("command.radiation.info.biome",
-                    convertResourceLocationToTranslateBiome(biomeKey.location()), format(value),
-                    format(value * CNConfigs.server().radiation.biomeRateFactor.get())))
-                .newLine();
+                    .add(CreateNuclearLang.translate("command.radiation.info.biome",
+                            convertResourceLocationToTranslateBiome(biomeKey.location()), format(value),
+                            format(value * CNConfigs.server().radiation.biomeRateFactor.get())))
+                    .newLine();
         }
 
         if (cap != null) {
             builder
-                .add(CreateNuclearLang.translate("command.radiation.info.last.biome",
-                    convertResourceLocationToTranslateBiome(cap.getLastBiomeLocation())))
-                .newLine();
+                    .add(CreateNuclearLang.translate("command.radiation.info.last.biome",
+                            convertResourceLocationToTranslateBiome(cap.getLastBiomeLocation())))
+                    .newLine();
         }
     }
 

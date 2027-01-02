@@ -49,6 +49,8 @@ public class CRadiation extends ConfigBase {
     public final ConfigFloat contactRateFan = f(6f, 0, MAX_THRESHOLD, "contact_rate_fan", Comments.contactRateFan);
     public final ConfigFloat contactRatePipeLeak = f(20f, 0, MAX_THRESHOLD, "contact_rate_pipe_leak", Comments.contactRatePipeLeak);
     public final ConfigFloat explosionZoneStrength = f(25f, 0, MAX_THRESHOLD, "explosion_zone_strength", Comments.explosionZoneStrength);
+    // Bounded to 16: up to this many blocks read per zone and per entity, every tick
+    public final ConfigInt explosionZoneWallDepth = i(8, 0, 16, "explosion_zone_wall_depth", Comments.explosionZoneWallDepth);
     // Must stay last: values declared after a nested() end up inside its sub-section ([Radiation.lists])
     public final ConfiguredLists configuredLists = nested(0, ConfiguredLists::new, Comments.list);
 
@@ -135,6 +137,12 @@ public class CRadiation extends ConfigBase {
                 + "decreasing towards its edge with the same curve as the radiation gas. With 25, the edge gives 2.5, "
                 + "the rate of the Irradiated Land biome.\n"
                 + "Stored with each zone when it is created: changing this value only affects new explosions.";
+        static String explosionZoneWallDepth = "How many blocks around an entity block the radiation of an explosion zone, "
+                + "on the line from the entity to the centre of the explosion.\n"
+                + "Each block removes its blocking value from the zone strength, in proportion: with a strength of 25, "
+                + "one stone block (13.8) removes 55% of the rate, two stop it. Blocks further away than this do not count, "
+                + "so a shelter protects but a distant hill does not.\n"
+                + "0 = walls do not block the zone. Up to 16, as these blocks are read every tick.";
     }
 
     public static class ConfiguredLists extends ConfigBase {

@@ -120,7 +120,7 @@
   "createnuclear.command.radiation.info.effect.none": "- Effect: none (%s)",
   "createnuclear.command.radiation.info.damage": "- Damage per hit (every 10 ticks): %s after resistance, %s requested; armor and Protection ignored, Resistance effect not counted",
   "createnuclear.command.radiation.info.zone.chunk": "- Irradiated chunk: %s, explosion zones in this dimension: %s",
-  "createnuclear.command.radiation.info.zone": "- Zone: center %s %s %s, radius %s, strength %s, distance %s, rate %s, age %s s",
+  "createnuclear.command.radiation.info.zone": "- Zone: center %s %s %s, radius %s, strength %s, distance %s, rate %s (without walls %s, walls %s), age %s s",
   "createnuclear.command.radiation.info.biome": "- Biome: %s, value %s, rate %s (used only outside a zone)",
   "createnuclear.command.radiation.visible.on": "Gas visible for you (fake blocks within %s blocks, shown within a second)",
   "createnuclear.command.radiation.visible.off": "Gas invisible for you again",

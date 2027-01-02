@@ -375,7 +375,7 @@ public class RadiationCapability {
 
         CRadiation config = CNConfigs.server().radiation;
         ResourceKey<Biome> biomeKey = level.getBiome(entity.blockPosition()).unwrapKey().orElse(null);
-        double biomeRate = level instanceof ServerLevel server ? BiomeRadiation.getRate(server, entity.blockPosition(), biomeKey) : 0;
+        double biomeRate = level instanceof ServerLevel server ? BiomeRadiation.getRate(server, entity, biomeKey) : 0;
         double gasRate = getGasRate(entity, level);
 
         // getExistingData for mobs: getData would create and save an attachment on every living entity of the

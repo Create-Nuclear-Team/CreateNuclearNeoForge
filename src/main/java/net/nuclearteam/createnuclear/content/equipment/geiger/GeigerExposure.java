@@ -82,7 +82,9 @@ public final class GeigerExposure {
         double rate = RadiationGasExposure.getRate(level, player);
 
         ResourceKey<Biome> biomeKey = level.getBiome(player.blockPosition()).unwrapKey().orElse(null);
-        if (biomeKey != null) rate += BiomeRadiation.getRate(level, player.blockPosition(), biomeKey);
+        // Zone (behind the walls) or biome, before resistance. Unknown biome (not registered): nothing read here,
+        // not even the zone, unlike the accumulated dose
+        if (biomeKey != null) rate += BiomeRadiation.getRate(level, player, biomeKey);
 
         // Item radiation cached by RadiationCapability (refreshed when the inventory changes)
         if (config.geigerCountsItems.get()) rate += cap.getRadiation() * config.itemRateFactor.get();
